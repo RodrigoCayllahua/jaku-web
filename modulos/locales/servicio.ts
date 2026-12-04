@@ -1,3 +1,5 @@
+import { tieneSupabasePublico } from '@/compartido/supabase/config';
+import { obtenerLocalVerificadoPorSlugMock } from '@/compartido/supabase/mockStore';
 import { crearClienteSupabaseServidor } from '@/compartido/supabase/server';
 import type {
   DiaSemana,
@@ -35,6 +37,10 @@ interface FilaLocalCruda {
 export async function obtenerLocalVerificadoPorSlug(
   slug: string
 ): Promise<LocalDetalle | null> {
+  if (!tieneSupabasePublico()) {
+    return obtenerLocalVerificadoPorSlugMock(slug);
+  }
+
   const supabase = await crearClienteSupabaseServidor();
 
   const { data, error } = await supabase

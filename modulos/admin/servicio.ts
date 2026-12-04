@@ -1,5 +1,18 @@
+import { cookies } from 'next/headers';
 import { BUCKET_FOTOS_LOCALES, MAX_TAMANO_FOTO_BYTES } from '@/compartido/constantes/huamanga';
 import { crearClienteSupabaseAdmin } from '@/compartido/supabase/admin';
+import {
+  COOKIE_DEMO_ADMIN,
+  tieneSupabaseAdmin,
+  tieneSupabasePublico,
+} from '@/compartido/supabase/config';
+import {
+  actualizarLocalAdminMock,
+  crearLocalAdminMock,
+  eliminarLocalAdminMock,
+  listarLocalesAdminMock,
+  obtenerLocalAdminPorIdMock,
+} from '@/compartido/supabase/mockStore';
 import { crearClienteSupabaseServidor } from '@/compartido/supabase/server';
 import type {
   DiaSemana,
@@ -53,6 +66,27 @@ export async function verificarAdminAutenticado(): Promise<
   | { ok: true; perfil: PerfilAdmin }
   | { ok: false; status: 401 | 403; codigo: string; mensaje: string }
 > {
+  if (!tieneSupabasePublico()) {
+    const cookieStore = await cookies();
+    if (cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1') {
+      return {
+        ok: true,
+        perfil: {
+          id: 'demo-admin',
+          nombre: 'Administrador Demo',
+          rol: 'admin',
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      status: 401,
+      codigo: 'NO_AUTENTICADO',
+      mensaje: 'Debes iniciar sesión como administrador.',
+    };
+  }
+
   const supabase = await crearClienteSupabaseServidor();
 
   const {
@@ -131,6 +165,10 @@ function mapearLocalAdmin(fila: FilaAdminLocal): LocalAdminConMetricas {
 }
 
 export async function listarLocalesAdmin(): Promise<LocalAdminConMetricas[]> {
+  if (!tieneSupabaseAdmin()) {
+    return listarLocalesAdminMock();
+  }
+
   const supabase = crearClienteSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -166,6 +204,10 @@ export async function listarLocalesAdmin(): Promise<LocalAdminConMetricas[]> {
 export async function obtenerLocalAdminPorId(
   id: string
 ): Promise<LocalAdminConMetricas | null> {
+  if (!tieneSupabaseAdmin()) {
+    return obtenerLocalAdminPorIdMock(id);
+  }
+
   const supabase = crearClienteSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -202,6 +244,10 @@ export async function obtenerLocalAdminPorId(
 export async function crearLocalAdmin(
   datos: EntradaCrearLocalAdmin
 ): Promise<LocalAdminConMetricas> {
+  if (!tieneSupabaseAdmin()) {
+    return crearLocalAdminMock(datos);
+  }
+
   const supabase = crearClienteSupabaseAdmin();
   const slugBase = generarSlug(datos.slug || datos.nombre);
 
@@ -279,6 +325,10 @@ export async function actualizarLocalAdmin(
   id: string,
   datos: EntradaActualizarLocalAdmin
 ): Promise<LocalAdminConMetricas | null> {
+  if (!tieneSupabaseAdmin()) {
+    return actualizarLocalAdminMock(id, datos);
+  }
+
   const supabase = crearClienteSupabaseAdmin();
 
   const actual = await obtenerLocalAdminPorId(id);
@@ -350,6 +400,10 @@ export async function actualizarLocalAdmin(
 }
 
 export async function eliminarLocalAdmin(id: string): Promise<boolean> {
+  if (!tieneSupabaseAdmin()) {
+    return eliminarLocalAdminMock(id);
+  }
+
   const supabase = crearClienteSupabaseAdmin();
   const { error } = await supabase.from('local').delete().eq('id', id);
   if (error) {
@@ -376,12 +430,21 @@ export async function subirFotoStorageAdmin(
     throw new Error('La imagen supera el límite de 5 MB.');
   }
 
-  const supabase = crearClienteSupabaseAdmin();
   const extension = archivo.name.split('.').pop()?.toLowerCase() || 'jpg';
   const nombreSeguro = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const rutaArchivo = `locales/${nombreSeguro}`;
 
   const buffer = await archivo.arrayBuffer();
+
+  if (!tieneSupabaseAdmin()) {
+    const base64 = Buffer.from(buffer).toString('base64');
+    return {
+      url: `data:${archivo.type};base64,${base64}`,
+      path: rutaArchivo,
+    };
+  }
+
+  const supabase = crearClienteSupabaseAdmin();
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET_FOTOS_LOCALES)

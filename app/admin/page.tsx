@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { tieneSupabasePublico } from '@/compartido/supabase/config';
 import {
   listarLocalesAdmin,
   verificarAdminAutenticado,
@@ -19,6 +20,7 @@ export default async function PaginaAdmin() {
     <PanelAdminView
       perfilAdmin={auth.perfil}
       localesIniciales={locales}
+      modoDemo={!tieneSupabasePublico()}
     />
   );
 }

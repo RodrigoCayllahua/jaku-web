@@ -5,15 +5,18 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Lock, Loader2, ArrowLeft } from 'lucide-react';
 import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
+import { COOKIE_DEMO_ADMIN } from '@/compartido/supabase/config';
 
 interface PropiedadesFormularioLoginAdmin {
   rutaSiguiente?: string;
   errorInicial?: string;
+  modoDemo?: boolean;
 }
 
 export function FormularioLoginAdmin({
   rutaSiguiente = '/admin',
   errorInicial,
+  modoDemo = false,
 }: PropiedadesFormularioLoginAdmin) {
   const router = useRouter();
   const [correo, setCorreo] = useState('');
@@ -31,6 +34,15 @@ export function FormularioLoginAdmin({
     setErrorMsg(null);
 
     try {
+      if (modoDemo) {
+        document.cookie = `${COOKIE_DEMO_ADMIN}=1; path=/; SameSite=Lax`;
+        router.push(
+          rutaSiguiente.startsWith('/admin') ? rutaSiguiente : '/admin'
+        );
+        router.refresh();
+        return;
+      }
+
       const supabase = crearClienteSupabaseBrowser();
       const { data, error } = await supabase.auth.signInWithPassword({
         email: correo.trim(),

@@ -1,3 +1,4 @@
+import { tieneSupabasePublico } from '@/compartido/supabase/config';
 import { FormularioLoginAdmin } from '@/modulos/admin/componentes/FormularioLoginAdmin';
 
 export default async function PaginaLoginAdmin({
@@ -16,6 +17,7 @@ export default async function PaginaLoginAdmin({
       <FormularioLoginAdmin
         rutaSiguiente={rutaSiguiente}
         errorInicial={errorInicial}
+        modoDemo={!tieneSupabasePublico()}
       />
     </main>
   );

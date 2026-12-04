@@ -1,10 +1,16 @@
 import { crearClienteSupabaseAdmin } from '@/compartido/supabase/admin';
+import { tieneSupabaseAdmin } from '@/compartido/supabase/config';
+import { registrarEventoLocalMock } from '@/compartido/supabase/mockStore';
 import type { TipoEvento } from '@/compartido/tipos';
 
 export async function registrarEventoLocal(
   localId: string,
   tipo: TipoEvento
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!tieneSupabaseAdmin()) {
+    return registrarEventoLocalMock(localId, tipo);
+  }
+
   const supabase = crearClienteSupabaseAdmin();
 
   const { data: localExiste, error: errorLocal } = await supabase

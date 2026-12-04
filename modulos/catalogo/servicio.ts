@@ -1,4 +1,6 @@
 import { LIMITE_PAGINA_CATALOGO } from '@/compartido/constantes/huamanga';
+import { tieneSupabasePublico } from '@/compartido/supabase/config';
+import { buscarLocalesMock } from '@/compartido/supabase/mockStore';
 import { crearClienteSupabaseServidor } from '@/compartido/supabase/server';
 import type {
   DiaSemana,
@@ -53,6 +55,10 @@ function normalizarHorariosJson(raw: unknown): HorarioItem[] {
 export async function buscarLocalesCatalogo(
   filtros: FiltrosCatalogo
 ): Promise<RespuestaPaginadaLocales> {
+  if (!tieneSupabasePublico()) {
+    return buscarLocalesMock(filtros);
+  }
+
   const supabase = await crearClienteSupabaseServidor();
 
   const pagina = Math.max(1, filtros.pagina ?? 1);

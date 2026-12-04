@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
+import { COOKIE_DEMO_ADMIN } from '@/compartido/supabase/config';
 import type { EstadoLocal, PerfilAdmin } from '@/compartido/tipos';
 import {
   formatearMoneda,
@@ -26,11 +27,13 @@ import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
 interface PropiedadesPanelAdminView {
   perfilAdmin: PerfilAdmin;
   localesIniciales: LocalAdminConMetricas[];
+  modoDemo?: boolean;
 }
 
 export function PanelAdminView({
   perfilAdmin,
   localesIniciales,
+  modoDemo = false,
 }: PropiedadesPanelAdminView) {
   const router = useRouter();
   const [locales, setLocales] =
@@ -59,6 +62,13 @@ export function PanelAdminView({
   }, [locales, busqueda, filtroEstado]);
 
   const cerrarSesion = async () => {
+    if (modoDemo) {
+      document.cookie = `${COOKIE_DEMO_ADMIN}=; path=/; max-age=0; SameSite=Lax`;
+      router.push('/admin/login');
+      router.refresh();
+      return;
+    }
+
     const supabase = crearClienteSupabaseBrowser();
     await supabase.auth.signOut();
     router.push('/admin/login');

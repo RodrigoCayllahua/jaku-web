@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { COOKIE_DEMO_ADMIN } from '@/compartido/supabase/config';
 
 function crearRespuestaErrorJson(
   codigo: string,
@@ -33,14 +34,30 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    if (esRutaApiAdmin) {
-      return crearRespuestaErrorJson(
-        'CONFIGURACION_INVALIDA',
-        'Variables de entorno de Supabase no configuradas.',
-        500
-      );
+    const esDemoAdmin =
+      request.cookies.get(COOKIE_DEMO_ADMIN)?.value === '1';
+
+    if (!esDemoAdmin) {
+      if (esLoginAdmin) {
+        return response;
+      }
+      if (esRutaApiAdmin) {
+        return crearRespuestaErrorJson(
+          'NO_AUTENTICADO',
+          'Debes iniciar sesión para acceder a este recurso.',
+          401
+        );
+      }
+      const loginUrl = new URL('/admin/login', request.url);
+      loginUrl.searchParams.set('next', `${pathname}${search}`);
+      return NextResponse.redirect(loginUrl);
     }
-    return NextResponse.redirect(new URL('/explorar', request.url));
+
+    if (esLoginAdmin) {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    }
+
+    return response;
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
