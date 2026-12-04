@@ -278,6 +278,12 @@ export function buscarLocalesMock(
   const tieneCoords =
     filtros.lat !== undefined && filtros.lng !== undefined;
 
+  const terminoNormalizado = (filtros.q ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
   let resultados: LocalBusqueda[] = store
     .filter((item) => item.estado === 'verificado')
     .filter((item) => {
@@ -295,6 +301,26 @@ export function buscarLocalesMock(
         item.categoria.toLowerCase() !== filtros.categoria.toLowerCase()
       ) {
         return false;
+      }
+      if (terminoNormalizado) {
+        const campos = [
+          item.nombre,
+          item.categoria,
+          item.descripcion ?? '',
+          item.direccion,
+        ]
+          .map((c) =>
+            c
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .toLowerCase()
+          )
+          .join(' ');
+        const coincide = terminoNormalizado
+          .split(/\s+/)
+          .filter(Boolean)
+          .every((p) => campos.includes(p));
+        if (!coincide) return false;
       }
       return true;
     })
@@ -361,6 +387,16 @@ export function buscarLocalesMock(
     limite,
     hayMas,
   };
+}
+
+export function contarLocalesPorCategoriaMock(): Record<string, number> {
+  const conteos: Record<string, number> = {};
+  for (const item of obtenerStore()) {
+    if (item.estado === 'verificado') {
+      conteos[item.categoria] = (conteos[item.categoria] ?? 0) + 1;
+    }
+  }
+  return conteos;
 }
 
 export function obtenerLocalVerificadoPorSlugMock(

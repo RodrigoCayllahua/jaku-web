@@ -57,14 +57,14 @@ export const RANGOS_PRESUPUESTO: readonly DefinicionRango[] = [
   },
   {
     valor: 2,
-    simbolo: 'S/ S/',
-    etiqueta: 'Moderado',
-    descripcion: 'S/ 20 a S/ 50',
+    simbolo: 'S/ 21 - 50',
+    etiqueta: 'Intermedio',
+    descripcion: 'S/ 21 a S/ 50',
   },
   {
     valor: 3,
-    simbolo: 'S/ S/ S/',
-    etiqueta: 'Lujoso',
+    simbolo: 'S/ 50+',
+    etiqueta: 'Especial',
     descripcion: 'Más de S/ 50',
   },
 ] as const;

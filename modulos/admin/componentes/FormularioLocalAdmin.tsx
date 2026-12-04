@@ -16,6 +16,7 @@ import type {
   RangoPresupuesto,
 } from '@/compartido/tipos';
 import { formatearHoraCorta } from '@/compartido/utilidades/horario';
+import { obtenerHeadersAuthAdmin } from '@/modulos/admin/clienteAuth';
 import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
 import { SelectorUbicacion } from '@/modulos/mapa/componentes/SelectorUbicacion';
 
@@ -120,6 +121,8 @@ export function FormularioLocalAdmin({
 
         const res = await fetch('/api/v1/admin/upload', {
           method: 'POST',
+          headers: obtenerHeadersAuthAdmin(),
+          credentials: 'include',
           body: formData,
         });
 
@@ -197,7 +200,10 @@ export function FormularioLocalAdmin({
 
       const res = await fetch(endpoint, {
         method: metodo,
-        headers: { 'Content-Type': 'application/json' },
+        headers: obtenerHeadersAuthAdmin({
+          'Content-Type': 'application/json',
+        }),
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
 

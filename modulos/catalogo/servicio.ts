@@ -1,6 +1,9 @@
 import { LIMITE_PAGINA_CATALOGO } from '@/compartido/constantes/huamanga';
 import { tieneSupabasePublico } from '@/compartido/supabase/config';
-import { buscarLocalesMock } from '@/compartido/supabase/mockStore';
+import {
+  buscarLocalesMock,
+  contarLocalesPorCategoriaMock,
+} from '@/compartido/supabase/mockStore';
 import { crearClienteSupabaseServidor } from '@/compartido/supabase/server';
 import type {
   DiaSemana,
@@ -52,6 +55,31 @@ function normalizarHorariosJson(raw: unknown): HorarioItem[] {
     }));
 }
 
+function normalizarTextoBusqueda(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function coincideBusqueda(local: LocalBusqueda, terminoNormalizado: string): boolean {
+  if (!terminoNormalizado) return true;
+  const campos = [
+    local.nombre,
+    local.categoria,
+    local.descripcion ?? '',
+    local.direccion,
+  ]
+    .map(normalizarTextoBusqueda)
+    .join(' ');
+
+  return terminoNormalizado
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((palabra) => campos.includes(palabra));
+}
+
 export async function buscarLocalesCatalogo(
   filtros: FiltrosCatalogo
 ): Promise<RespuestaPaginadaLocales> {
@@ -62,12 +90,20 @@ export async function buscarLocalesCatalogo(
   const supabase = await crearClienteSupabaseServidor();
 
   const pagina = Math.max(1, filtros.pagina ?? 1);
-  const limite = Math.min(50, Math.max(1, filtros.limite ?? LIMITE_PAGINA_CATALOGO));
+  const limite = Math.min(
+    50,
+    Math.max(1, filtros.limite ?? LIMITE_PAGINA_CATALOGO)
+  );
   const offset = (pagina - 1) * limite;
   const ordenarDistancia =
     filtros.orden === 'cercania' &&
     filtros.lat !== undefined &&
     filtros.lng !== undefined;
+
+  const terminoNormalizado = filtros.q
+    ? normalizarTextoBusqueda(filtros.q)
+    : '';
+  const hayBusquedaTexto = terminoNormalizado.length > 0;
 
   const { data, error } = await supabase.rpc('buscar_locales', {
     p_precio_max: filtros.precioMax ?? null,
@@ -77,8 +113,8 @@ export async function buscarLocalesCatalogo(
     p_lng: filtros.lng ?? null,
     p_radio_metros: filtros.radioMetros ?? null,
     p_ordenar_distancia: ordenarDistancia,
-    p_limite: limite + 1,
-    p_offset: offset,
+    p_limite: hayBusquedaTexto ? 200 : limite + 1,
+    p_offset: hayBusquedaTexto ? 0 : offset,
   });
 
   if (error) {
@@ -86,10 +122,8 @@ export async function buscarLocalesCatalogo(
   }
 
   const filas = (data ?? []) as FilaRpcBuscarLocales[];
-  const hayMas = filas.length > limite;
-  const filasPagina = hayMas ? filas.slice(0, limite) : filas;
 
-  const locales: LocalBusqueda[] = filasPagina.map((fila) => ({
+  let localesMapeados: LocalBusqueda[] = filas.map((fila) => ({
     id: fila.id,
     nombre: fila.nombre,
     slug: fila.slug,
@@ -111,11 +145,25 @@ export async function buscarLocalesCatalogo(
     horarios: normalizarHorariosJson(fila.horarios),
   }));
 
-  if (filtros.orden === 'precio_asc') {
-    locales.sort((a, b) => a.precio_ref - b.precio_ref);
-  } else if (filtros.orden === 'precio_desc') {
-    locales.sort((a, b) => b.precio_ref - a.precio_ref);
+  if (hayBusquedaTexto) {
+    localesMapeados = localesMapeados.filter((local) =>
+      coincideBusqueda(local, terminoNormalizado)
+    );
   }
+
+  if (filtros.orden === 'precio_asc') {
+    localesMapeados.sort((a, b) => a.precio_ref - b.precio_ref);
+  } else if (filtros.orden === 'precio_desc') {
+    localesMapeados.sort((a, b) => b.precio_ref - a.precio_ref);
+  }
+
+  const hayMas = hayBusquedaTexto
+    ? offset + limite < localesMapeados.length
+    : localesMapeados.length > limite;
+
+  const locales = hayBusquedaTexto
+    ? localesMapeados.slice(offset, offset + limite)
+    : localesMapeados.slice(0, limite);
 
   return {
     locales,
@@ -123,4 +171,28 @@ export async function buscarLocalesCatalogo(
     limite,
     hayMas,
   };
+}
+
+export async function contarLocalesPorCategoria(): Promise<
+  Record<string, number>
+> {
+  if (!tieneSupabasePublico()) {
+    return contarLocalesPorCategoriaMock();
+  }
+
+  const supabase = await crearClienteSupabaseServidor();
+  const { data, error } = await supabase
+    .from('local')
+    .select('categoria')
+    .eq('estado', 'verificado');
+
+  if (error || !data) {
+    return {};
+  }
+
+  const conteos: Record<string, number> = {};
+  for (const fila of data as Array<{ categoria: string }>) {
+    conteos[fila.categoria] = (conteos[fila.categoria] ?? 0) + 1;
+  }
+  return conteos;
 }

@@ -1,5 +1,6 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { BUCKET_FOTOS_LOCALES, MAX_TAMANO_FOTO_BYTES } from '@/compartido/constantes/huamanga';
+import { validarMagicBytesMedia } from '@/compartido/supabase/almacenSistema';
 import { crearClienteSupabaseAdmin } from '@/compartido/supabase/admin';
 import {
   COOKIE_DEMO_ADMIN,
@@ -66,9 +67,18 @@ export async function verificarAdminAutenticado(): Promise<
   | { ok: true; perfil: PerfilAdmin }
   | { ok: false; status: 401 | 403; codigo: string; mensaje: string }
 > {
+  const headerStore = await headers();
+  const authHeader = headerStore.get('authorization') ?? '';
+  const bearerToken = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : null;
+
   if (!tieneSupabasePublico()) {
     const cookieStore = await cookies();
-    if (cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1') {
+    if (
+      cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1' ||
+      bearerToken === 'demo-admin-token'
+    ) {
       return {
         ok: true,
         perfil: {
@@ -87,12 +97,28 @@ export async function verificarAdminAutenticado(): Promise<
     };
   }
 
+  const cookieStore = await cookies();
+  const tieneCookieSupabase = cookieStore
+    .getAll()
+    .some((c) => c.name.startsWith('sb-'));
+
+  if (!bearerToken && !tieneCookieSupabase) {
+    return {
+      ok: false,
+      status: 401,
+      codigo: 'NO_AUTENTICADO',
+      mensaje: 'Debes iniciar sesión como administrador.',
+    };
+  }
+
   const supabase = await crearClienteSupabaseServidor();
 
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = bearerToken
+    ? await supabase.auth.getUser(bearerToken)
+    : await supabase.auth.getUser();
 
   if (authError || !user) {
     return {
@@ -103,11 +129,27 @@ export async function verificarAdminAutenticado(): Promise<
     };
   }
 
-  const { data: perfil, error: perfilError } = await supabase
-    .from('perfil_admin')
-    .select('id, nombre, rol')
-    .eq('id', user.id)
-    .maybeSingle();
+  let perfil: PerfilAdmin | null = null;
+  let perfilError: unknown = null;
+
+  if (tieneSupabaseAdmin()) {
+    const admin = crearClienteSupabaseAdmin();
+    const res = await admin
+      .from('perfil_admin')
+      .select('id, nombre, rol')
+      .eq('id', user.id)
+      .maybeSingle();
+    perfil = res.data as PerfilAdmin | null;
+    perfilError = res.error;
+  } else {
+    const res = await supabase
+      .from('perfil_admin')
+      .select('id, nombre, rol')
+      .eq('id', user.id)
+      .maybeSingle();
+    perfil = res.data as PerfilAdmin | null;
+    perfilError = res.error;
+  }
 
   if (perfilError || !perfil) {
     return {
@@ -120,7 +162,7 @@ export async function verificarAdminAutenticado(): Promise<
 
   return {
     ok: true,
-    perfil: perfil as PerfilAdmin,
+    perfil,
   };
 }
 
@@ -435,12 +477,23 @@ export async function subirFotoStorageAdmin(
   const rutaArchivo = `locales/${nombreSeguro}`;
 
   const buffer = await archivo.arrayBuffer();
+  const validacionMedia = validarMagicBytesMedia(buffer, false);
+  if (!validacionMedia.valido || !validacionMedia.mime) {
+    throw new Error(
+      validacionMedia.error ?? 'Archivo de imagen inválido o corrupto.'
+    );
+  }
+
+  const extensionSeguro = validacionMedia.extension ?? 'jpg';
+  const rutaFinalArchivo = `locales/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensionSeguro}`;
+  void extension;
+  void rutaArchivo;
 
   if (!tieneSupabaseAdmin()) {
     const base64 = Buffer.from(buffer).toString('base64');
     return {
-      url: `data:${archivo.type};base64,${base64}`,
-      path: rutaArchivo,
+      url: `data:${validacionMedia.mime};base64,${base64}`,
+      path: rutaFinalArchivo,
     };
   }
 
@@ -448,8 +501,8 @@ export async function subirFotoStorageAdmin(
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET_FOTOS_LOCALES)
-    .upload(rutaArchivo, buffer, {
-      contentType: archivo.type,
+    .upload(rutaFinalArchivo, buffer, {
+      contentType: validacionMedia.mime,
       upsert: false,
     });
 
@@ -459,10 +512,10 @@ export async function subirFotoStorageAdmin(
 
   const { data } = supabase.storage
     .from(BUCKET_FOTOS_LOCALES)
-    .getPublicUrl(rutaArchivo);
+    .getPublicUrl(rutaFinalArchivo);
 
   return {
     url: data.publicUrl,
-    path: rutaArchivo,
+    path: rutaFinalArchivo,
   };
 }

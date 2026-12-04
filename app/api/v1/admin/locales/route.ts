@@ -16,7 +16,7 @@ export async function GET() {
 
   try {
     const locales = await listarLocalesAdmin();
-    return respuestaExitoApi({ locales }, 200);
+    return respuestaExitoApi({ locales, perfil: auth.perfil }, 200);
   } catch (error) {
     return respuestaErrorApi(
       'ERROR_LISTAR_LOCALES',

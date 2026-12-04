@@ -23,11 +23,19 @@ import { MapaLocales } from '@/modulos/mapa/componentes/MapaLocales';
 interface PropiedadesVistaExplorar {
   localesIniciales: LocalBusqueda[];
   hayMasInicial: boolean;
+  busquedaInicial?: string;
+  rangoInicial?: RangoPresupuesto;
+  precioMaxInicial?: string;
+  categoriaInicial?: string;
 }
 
 export function VistaExplorar({
   localesIniciales,
   hayMasInicial,
+  busquedaInicial = '',
+  rangoInicial,
+  precioMaxInicial = '',
+  categoriaInicial = '',
 }: PropiedadesVistaExplorar) {
   const [locales, setLocales] = useState<LocalBusqueda[]>(localesIniciales);
   const [pagina, setPagina] = useState(1);
@@ -36,9 +44,10 @@ export function VistaExplorar({
   const [cargandoMas, setCargandoMas] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [rango, setRango] = useState<RangoPresupuesto | undefined>(undefined);
-  const [precioMaxTexto, setPrecioMaxTexto] = useState('');
-  const [categoria, setCategoria] = useState('');
+  const [busquedaTexto, setBusquedaTexto] = useState(busquedaInicial);
+  const [rango, setRango] = useState<RangoPresupuesto | undefined>(rangoInicial);
+  const [precioMaxTexto, setPrecioMaxTexto] = useState(precioMaxInicial);
+  const [categoria, setCategoria] = useState(categoriaInicial);
   const [orden, setOrden] = useState<OrdenCatalogo>('recientes');
   const [modoVista, setModoVista] = useState<ModoVistaExplorar>('lista');
 
@@ -51,6 +60,7 @@ export function VistaExplorar({
   const [radioMetros, setRadioMetros] = useState<number | undefined>(undefined);
 
   const esPrimerRender = useRef(true);
+  const controladorActivoRef = useRef<AbortController | null>(null);
 
   const consultarLocales = useCallback(
     async (
@@ -60,6 +70,10 @@ export function VistaExplorar({
       ordenOverride?: OrdenCatalogo,
       radioOverride?: number | undefined
     ) => {
+      controladorActivoRef.current?.abort();
+      const controlador = new AbortController();
+      controladorActivoRef.current = controlador;
+
       if (agregarAlFinal) {
         setCargandoMas(true);
       } else {
@@ -69,8 +83,15 @@ export function VistaExplorar({
 
       try {
         const params = new URLSearchParams();
+        if (busquedaTexto.trim() !== '') {
+          params.set('q', busquedaTexto.trim());
+        }
         const precioNum = Number(precioMaxTexto);
-        if (precioMaxTexto.trim() !== '' && Number.isFinite(precioNum) && precioNum > 0) {
+        if (
+          precioMaxTexto.trim() !== '' &&
+          Number.isFinite(precioNum) &&
+          precioNum > 0
+        ) {
           params.set('precio_max', String(precioNum));
         }
         if (rango) {
@@ -97,7 +118,9 @@ export function VistaExplorar({
         params.set('pagina', String(paginaObjetivo));
         params.set('limite', String(LIMITE_PAGINA_CATALOGO));
 
-        const respuesta = await fetch(`/api/v1/locales?${params.toString()}`);
+        const respuesta = await fetch(`/api/v1/locales?${params.toString()}`, {
+          signal: controlador.signal,
+        });
         if (!respuesta.ok) {
           throw new Error('No pudimos cargar los lugares en este momento.');
         }
@@ -110,17 +133,22 @@ export function VistaExplorar({
         setPagina(datos.pagina);
         setHayMas(datos.hayMas);
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return;
+        }
         setErrorMsg(
           error instanceof Error
             ? error.message
             : 'Ocurrió un error al buscar lugares.'
         );
       } finally {
-        setCargando(false);
-        setCargandoMas(false);
+        if (controladorActivoRef.current === controlador) {
+          setCargando(false);
+          setCargandoMas(false);
+        }
       }
     },
-    [categoria, coords, orden, precioMaxTexto, radioMetros, rango]
+    [busquedaTexto, categoria, coords, orden, precioMaxTexto, radioMetros, rango]
   );
 
   useEffect(() => {
@@ -134,7 +162,16 @@ export function VistaExplorar({
     }, 220);
 
     return () => clearTimeout(temporizador);
-  }, [rango, precioMaxTexto, categoria, orden, coords, radioMetros, consultarLocales]);
+  }, [
+    busquedaTexto,
+    rango,
+    precioMaxTexto,
+    categoria,
+    orden,
+    coords,
+    radioMetros,
+    consultarLocales,
+  ]);
 
   const activarCercania = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -192,6 +229,7 @@ export function VistaExplorar({
   };
 
   const limpiarFiltros = () => {
+    setBusquedaTexto('');
     setRango(undefined);
     setPrecioMaxTexto('');
     setCategoria('');
@@ -205,6 +243,7 @@ export function VistaExplorar({
   return (
     <div className="space-y-5">
       <FiltrosExplorar
+        busquedaTexto={busquedaTexto}
         rangoSeleccionado={rango}
         precioMaxTexto={precioMaxTexto}
         categoriaSeleccionada={categoria}
@@ -214,6 +253,7 @@ export function VistaExplorar({
         cargandoUbicacion={cargandoUbicacion}
         radioMetros={radioMetros}
         modoVista={modoVista}
+        alCambiarBusqueda={setBusquedaTexto}
         alCambiarRango={(nuevoRango) => {
           setRango(nuevoRango);
           if (nuevoRango) {
@@ -241,32 +281,32 @@ export function VistaExplorar({
       )}
 
       {cargando ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+              className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
             >
-              <div className="h-40 rounded-xl bg-slate-200" />
-              <div className="mt-3 h-4 w-2/3 rounded bg-slate-200" />
+              <div className="h-44 rounded-xl bg-[#E6F1FF]" />
+              <div className="mt-4 h-4 w-2/3 rounded bg-slate-200" />
               <div className="mt-2 h-3 w-1/2 rounded bg-slate-200" />
             </div>
           ))}
         </div>
       ) : locales.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <SearchX className="mb-3 h-10 w-10 text-slate-400" />
-          <h2 className="text-base font-bold text-slate-900">
+          <SearchX className="mb-3 h-10 w-10 text-[#64748B]" />
+          <h2 className="font-display text-lg font-bold text-[#0B1226]">
             No encontramos lugares con ese filtro
           </h2>
-          <p className="mt-1 max-w-md text-sm text-slate-600">
-            Prueba ampliando tu presupuesto, eligiendo otra categoría o
-            aumentando el radio de búsqueda en Huamanga.
+          <p className="mt-1 max-w-md text-sm text-[#475569]">
+            Prueba ampliando tu presupuesto por persona, eligiendo otra categoría
+            o quitando el filtro de texto.
           </p>
           <button
             type="button"
             onClick={limpiarFiltros}
-            className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="mt-4 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1640B8]"
           >
             Ver todos los lugares
           </button>
@@ -281,7 +321,7 @@ export function VistaExplorar({
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {locales.map((local) => (
               <TarjetaLocal key={local.id} local={local} />
             ))}
@@ -293,7 +333,7 @@ export function VistaExplorar({
                 type="button"
                 disabled={cargandoMas}
                 onClick={() => void consultarLocales(pagina + 1, true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#0B1226] shadow-sm transition hover:bg-[#E6F1FF]/50 disabled:opacity-60"
               >
                 {cargandoMas && <Loader2 className="h-4 w-4 animate-spin" />}
                 Cargar más lugares

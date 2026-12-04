@@ -21,11 +21,14 @@ import {
   evaluarEstadoHorarioHoy,
   formatearHoraCorta,
 } from '@/compartido/utilidades/horario';
+import { LogoJaku } from '@/compartido/componentes/LogoJaku';
+import { BotonFavorito } from '@/modulos/cuentas/componentes/BotonFavorito';
 import { MapaDetalle } from '@/modulos/mapa/componentes/MapaDetalle';
 import { BotonComoLlegar } from '@/modulos/locales/componentes/BotonComoLlegar';
 import { BotonCompartirWhatsApp } from '@/modulos/locales/componentes/BotonCompartirWhatsApp';
 import { GaleriaFotos } from '@/modulos/locales/componentes/GaleriaFotos';
 import { RastreadorVista } from '@/modulos/locales/componentes/RastreadorVista';
+import { SeccionReelsYCatalogo } from '@/modulos/locales/componentes/SeccionReelsYCatalogo';
 
 interface PropiedadesDetalleLocal {
   local: LocalDetalle;
@@ -37,21 +40,21 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
   const etiquetaRango = obtenerEtiquetaRango(local.rango);
 
   return (
-    <main className="min-h-screen bg-slate-50 pb-28 sm:pb-12">
+    <main className="min-h-screen bg-[#F8FAFC] pb-28 sm:pb-12">
       <RastreadorVista localId={local.id} />
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-[#D5E5FF]/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
           <Link
             href="/explorar"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-[#0B1226] transition hover:bg-[#E6F1FF]/60"
           >
             <ArrowLeft className="h-4 w-4" />
             Volver a explorar
           </Link>
-          <span className="text-sm font-bold tracking-tight text-blue-600">
-            JAKU
-          </span>
+          <Link href="/" aria-label="Inicio JAKU">
+            <LogoJaku variante="compacto" fondo="claro" />
+          </Link>
         </div>
       </header>
 
@@ -147,6 +150,7 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
           </div>
 
           <div className="mt-5 hidden gap-3 sm:flex">
+            <BotonFavorito localId={local.id} variante="boton" />
             <BotonComoLlegar
               localId={local.id}
               lat={local.lat}
@@ -164,6 +168,12 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
             />
           </div>
         </section>
+
+        <SeccionReelsYCatalogo
+          nombreLocal={local.nombre}
+          productos={local.productos ?? []}
+          reels={local.reels ?? []}
+        />
 
         <div className="grid gap-6 md:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -221,6 +231,7 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur sm:hidden">
         <div className="mx-auto flex max-w-4xl flex-col gap-2">
           <div className="flex gap-2">
+            <BotonFavorito localId={local.id} variante="icono" className="shrink-0" />
             <BotonComoLlegar
               localId={local.id}
               lat={local.lat}

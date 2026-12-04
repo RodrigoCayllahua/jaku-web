@@ -1,22 +1,30 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Lock, Loader2, ArrowLeft } from 'lucide-react';
-import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
-import { COOKIE_DEMO_ADMIN } from '@/compartido/supabase/config';
+import type { PerfilAdmin } from '@/compartido/tipos';
+import {
+  guardarSesionAdminSnapshot,
+  guardarTokenAdmin,
+} from '@/modulos/admin/clienteAuth';
+import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
 
 interface PropiedadesFormularioLoginAdmin {
   rutaSiguiente?: string;
   errorInicial?: string;
   modoDemo?: boolean;
+  alLoginExitoso?: (datos: {
+    perfil: PerfilAdmin;
+    locales: LocalAdminConMetricas[];
+  }) => void;
 }
 
 export function FormularioLoginAdmin({
   rutaSiguiente = '/admin',
   errorInicial,
-  modoDemo = false,
+  alLoginExitoso,
 }: PropiedadesFormularioLoginAdmin) {
   const router = useRouter();
   const [correo, setCorreo] = useState('');
@@ -33,46 +41,67 @@ export function FormularioLoginAdmin({
     setCargando(true);
     setErrorMsg(null);
 
-    try {
-      if (modoDemo) {
-        document.cookie = `${COOKIE_DEMO_ADMIN}=1; path=/; SameSite=Lax`;
-        router.push(
-          rutaSiguiente.startsWith('/admin') ? rutaSiguiente : '/admin'
-        );
-        router.refresh();
-        return;
-      }
+    const controlador = new AbortController();
+    const temporizador = setTimeout(() => controlador.abort(), 12000);
 
-      const supabase = crearClienteSupabaseBrowser();
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: correo.trim(),
-        password: contrasena,
+    try {
+      const destino = rutaSiguiente.startsWith('/admin')
+        ? rutaSiguiente
+        : '/admin';
+
+      const res = await fetch('/api/v1/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        signal: controlador.signal,
+        body: JSON.stringify({
+          email: correo.trim(),
+          password: contrasena,
+        }),
       });
 
-      if (error || !data.user) {
-        setErrorMsg('Correo o contraseña incorrectos.');
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        accessToken?: string | null;
+        perfil?: PerfilAdmin;
+        locales?: LocalAdminConMetricas[];
+        error?: { mensaje?: string };
+      };
+
+      if (!res.ok || !payload.ok) {
+        setErrorMsg(
+          payload.error?.mensaje ?? 'Correo o contraseña incorrectos.'
+        );
         setCargando(false);
         return;
       }
 
-      const { data: perfil, error: perfilError } = await supabase
-        .from('perfil_admin')
-        .select('id')
-        .eq('id', data.user.id)
-        .maybeSingle();
+      guardarTokenAdmin(payload.accessToken);
+      if (payload.perfil) {
+        guardarSesionAdminSnapshot({
+          perfil: payload.perfil,
+          locales: payload.locales ?? [],
+        });
+      }
 
-      if (perfilError || !perfil) {
-        await supabase.auth.signOut();
-        setErrorMsg('Esta cuenta no tiene permisos de administrador.');
-        setCargando(false);
+      if (alLoginExitoso && payload.perfil) {
+        alLoginExitoso({
+          perfil: payload.perfil,
+          locales: payload.locales ?? [],
+        });
         return;
       }
 
-      router.push(rutaSiguiente.startsWith('/admin') ? rutaSiguiente : '/admin');
-      router.refresh();
-    } catch {
-      setErrorMsg('Ocurrió un error al iniciar sesión.');
+      router.replace(destino);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setErrorMsg('El servidor tardó demasiado en responder. Inténtalo de nuevo.');
+      } else {
+        setErrorMsg('Ocurrió un error al iniciar sesión.');
+      }
       setCargando(false);
+    } finally {
+      clearTimeout(temporizador);
     }
   };
 

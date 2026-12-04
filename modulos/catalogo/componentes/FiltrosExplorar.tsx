@@ -5,6 +5,7 @@ import {
   Loader2,
   Map as MapIcon,
   LocateFixed,
+  Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import type { OrdenCatalogo, RangoPresupuesto } from '@/compartido/tipos';
 export type ModoVistaExplorar = 'lista' | 'mapa';
 
 interface PropiedadesFiltrosExplorar {
+  busquedaTexto: string;
   rangoSeleccionado?: RangoPresupuesto;
   precioMaxTexto: string;
   categoriaSeleccionada: string;
@@ -27,6 +29,7 @@ interface PropiedadesFiltrosExplorar {
   cargandoUbicacion: boolean;
   radioMetros?: number;
   modoVista: ModoVistaExplorar;
+  alCambiarBusqueda: (valor: string) => void;
   alCambiarRango: (rango?: RangoPresupuesto) => void;
   alCambiarPrecioMax: (valor: string) => void;
   alCambiarCategoria: (categoria: string) => void;
@@ -38,6 +41,7 @@ interface PropiedadesFiltrosExplorar {
 }
 
 export function FiltrosExplorar({
+  busquedaTexto,
   rangoSeleccionado,
   precioMaxTexto,
   categoriaSeleccionada,
@@ -47,6 +51,7 @@ export function FiltrosExplorar({
   cargandoUbicacion,
   radioMetros,
   modoVista,
+  alCambiarBusqueda,
   alCambiarRango,
   alCambiarPrecioMax,
   alCambiarCategoria,
@@ -57,27 +62,28 @@ export function FiltrosExplorar({
   alLimpiarFiltros,
 }: PropiedadesFiltrosExplorar) {
   const hayFiltrosActivos =
+    Boolean(busquedaTexto.trim()) ||
     Boolean(rangoSeleccionado) ||
     Boolean(precioMaxTexto) ||
     Boolean(categoriaSeleccionada) ||
     cercaniaActiva;
 
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-blue-600" />
-          Tu presupuesto por persona
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#475569]">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#1E56F0]" />
+          Presupuesto por persona y filtros
         </div>
 
-        <div className="flex items-center rounded-xl bg-slate-100 p-1">
+        <div className="flex items-center rounded-xl bg-[#E6F1FF]/70 p-1">
           <button
             type="button"
             onClick={() => alCambiarModoVista('lista')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               modoVista === 'lista'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0B1226] shadow-sm'
+                : 'text-[#475569] hover:text-[#0B1226]'
             }`}
           >
             <List className="h-3.5 w-3.5" />
@@ -88,14 +94,26 @@ export function FiltrosExplorar({
             onClick={() => alCambiarModoVista('mapa')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               modoVista === 'mapa'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#0B1226] shadow-sm'
+                : 'text-[#475569] hover:text-[#0B1226]'
             }`}
           >
             <MapIcon className="h-3.5 w-3.5" />
             Mapa
           </button>
         </div>
+      </div>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#64748B]" />
+        <input
+          type="search"
+          aria-label="Buscar negocio, comida o actividad"
+          placeholder="Buscar negocio, comida o actividad (ej. ceviche, café, mirador)..."
+          value={busquedaTexto}
+          onChange={(e) => alCambiarBusqueda(e.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+        />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -108,15 +126,15 @@ export function FiltrosExplorar({
               onClick={() =>
                 alCambiarRango(activo ? undefined : rango.valor)
               }
-              className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+              className={`rounded-xl border px-3.5 py-2 text-left text-xs transition ${
                 activo
-                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/40'
+                  ? 'border-[#1E56F0] bg-[#1E56F0] text-white shadow-sm'
+                  : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#9DBDFF] hover:bg-[#E6F1FF]/60'
               }`}
             >
               <span className="font-bold">{rango.simbolo}</span>{' '}
-              <span className="font-medium">{rango.etiqueta}</span>{' '}
-              <span className={activo ? 'text-blue-100' : 'text-slate-500'}>
+              <span className="font-semibold">{rango.etiqueta}</span>{' '}
+              <span className={activo ? 'text-blue-100' : 'text-[#64748B]'}>
                 ({rango.descripcion})
               </span>
             </button>
@@ -124,13 +142,13 @@ export function FiltrosExplorar({
         })}
       </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label
             htmlFor="filtro-monto-max"
-            className="mb-1 block text-xs font-medium text-slate-600"
+            className="mb-1 block text-xs font-medium text-[#475569]"
           >
-            Monto máximo (S/)
+            Monto máximo por persona (S/)
           </label>
           <input
             id="filtro-monto-max"
@@ -141,14 +159,14 @@ export function FiltrosExplorar({
             placeholder="Ej. 25"
             value={precioMaxTexto}
             onChange={(e) => alCambiarPrecioMax(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:ring-2 focus:ring-[#E6F1FF]"
           />
         </div>
 
         <div>
           <label
             htmlFor="filtro-categoria"
-            className="mb-1 block text-xs font-medium text-slate-600"
+            className="mb-1 block text-xs font-medium text-[#475569]"
           >
             Categoría
           </label>
@@ -156,7 +174,7 @@ export function FiltrosExplorar({
             id="filtro-categoria"
             value={categoriaSeleccionada}
             onChange={(e) => alCambiarCategoria(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:ring-2 focus:ring-[#E6F1FF]"
           >
             <option value="">Todas las categorías</option>
             {CATEGORIAS_LOCAL.map((cat) => (
@@ -170,7 +188,7 @@ export function FiltrosExplorar({
         <div>
           <label
             htmlFor="filtro-orden"
-            className="mb-1 block text-xs font-medium text-slate-600"
+            className="mb-1 block text-xs font-medium text-[#475569]"
           >
             Ordenar por
           </label>
@@ -178,7 +196,7 @@ export function FiltrosExplorar({
             id="filtro-orden"
             value={ordenSeleccionado}
             onChange={(e) => alCambiarOrden(e.target.value as OrdenCatalogo)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:ring-2 focus:ring-[#E6F1FF]"
           >
             <option value="recientes">Recomendados</option>
             <option value="cercania">Más cercanos primero</option>
@@ -188,7 +206,7 @@ export function FiltrosExplorar({
         </div>
 
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-600">
+          <span className="mb-1 block text-xs font-medium text-[#475569]">
             Cercanía y radio
           </span>
           <div className="flex gap-2">
@@ -198,8 +216,8 @@ export function FiltrosExplorar({
               disabled={cargandoUbicacion}
               className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                 cercaniaActiva
-                  ? 'border-orange-500 bg-orange-500 text-white shadow-sm'
-                  : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-orange-300 hover:bg-orange-50'
+                  ? 'border-[#FF7A59] bg-[#FF7A59] text-white shadow-sm'
+                  : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#FF7A59] hover:bg-[#FFF3EF]'
               }`}
             >
               {cargandoUbicacion ? (
@@ -219,7 +237,7 @@ export function FiltrosExplorar({
                     e.target.value ? Number(e.target.value) : undefined
                   )
                 }
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-500"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-[#0B1226] outline-none focus:border-[#1E56F0]"
               >
                 <option value="">Todo</option>
                 {OPCIONES_RADIO_METROS.map((opcion) => (
@@ -234,7 +252,7 @@ export function FiltrosExplorar({
       </div>
 
       {ubicacionDenegada && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="rounded-xl border border-[#FFD4C7] bg-[#FFF5F2] px-3.5 py-2.5 text-xs text-[#9A3412]">
           No se obtuvo permiso de ubicación en tu navegador. Mostrando lugares
           ordenados desde la Plaza Mayor de Huamanga.
         </p>
@@ -245,7 +263,7 @@ export function FiltrosExplorar({
           <button
             type="button"
             onClick={alLimpiarFiltros}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] hover:text-[#1E56F0]"
           >
             <X className="h-3.5 w-3.5" />
             Limpiar filtros

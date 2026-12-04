@@ -10,6 +10,8 @@ const numeroOpcional = z.preprocess((valor) => {
 }, z.number().optional());
 
 export const esquemaFiltrosCatalogo = z.object({
+  q: z.string().trim().max(80).optional(),
+
   precio_max: z.preprocess((valor) => {
     if (valor === undefined || valor === null || valor === '') {
       return undefined;

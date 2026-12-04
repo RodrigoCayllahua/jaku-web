@@ -2,10 +2,24 @@
 
 :root {
   color-scheme: light;
+  --jaku-azul: #1e56f0;
+  --jaku-azul-oscuro: #1640b8;
+  --jaku-azul-claro: #9dbdff;
+  --jaku-cielo: #e6f1ff;
+  --jaku-naranja: #ff7a59;
+  --jaku-noche: #0b1226;
 }
 
 body {
   background-color: #f8fafc;
-  color: #0f172a;
-  font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  color: #0b1226;
+  font-family: var(--font-figtree), system-ui, -apple-system, sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-outfit), var(--font-figtree), system-ui, sans-serif;
 }

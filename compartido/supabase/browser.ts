@@ -17,6 +17,17 @@ export function crearClienteSupabaseBrowser(): SupabaseClient {
     );
   }
 
-  clienteBrowser = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const esHttps =
+    typeof window !== 'undefined' && window.location.protocol === 'https:';
+
+  clienteBrowser = createBrowserClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: esHttps
+      ? {
+          path: '/',
+          sameSite: 'none',
+          secure: true,
+        }
+      : undefined,
+  });
   return clienteBrowser;
 }

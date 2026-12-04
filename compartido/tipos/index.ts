@@ -6,6 +6,46 @@ export type TipoEvento = 'vista' | 'como_llegar' | 'compartir';
 
 export type DiaSemana = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+export type RolUsuario =
+  | 'usuario'
+  | 'propietario'
+  | 'trabajador'
+  | 'admin'
+  | 'superadmin';
+
+export type EstadoCuenta = 'activo' | 'suspendido';
+
+export type RolNegocio =
+  | 'propietario'
+  | 'gerente'
+  | 'editor_catalogo'
+  | 'operador';
+
+export type TipoProductoLocal =
+  | 'platillo'
+  | 'servicio'
+  | 'producto'
+  | 'bebida'
+  | 'combo';
+
+export type TipoReelLocal = 'reel' | 'oferta' | 'top';
+
+export type MediaTipoReel = 'imagen' | 'video';
+
+export type ModuloAuditoriaLocal =
+  | 'catalogo'
+  | 'reels'
+  | 'trabajadores'
+  | 'negocio'
+  | 'acceso';
+
+export type AccionAuditoriaLocal =
+  | 'crear'
+  | 'actualizar'
+  | 'eliminar'
+  | 'estado'
+  | 'login';
+
 export interface Horario {
   id: string;
   local_id: string;
@@ -27,10 +67,83 @@ export interface Foto {
   orden: number;
 }
 
+export interface ProductoLocal {
+  id: string;
+  local_id: string;
+  nombre: string;
+  tipo: TipoProductoLocal;
+  descripcion: string | null;
+  precio: number;
+  imagen_url: string | null;
+  es_top: boolean;
+  disponible: boolean;
+  orden: number;
+  creado: string;
+  actualizado: string;
+}
+
+export interface ReelLocal {
+  id: string;
+  local_id: string;
+  titulo: string;
+  descripcion: string | null;
+  tipo: TipoReelLocal;
+  media_url: string;
+  media_tipo: MediaTipoReel;
+  precio_oferta: number | null;
+  precio_regular: number | null;
+  vigencia_hasta: string | null;
+  activo: boolean;
+  orden: number;
+  creado: string;
+  actualizado: string;
+}
+
+export interface TrabajadorLocal {
+  id: string;
+  local_id: string;
+  usuario_id: string | null;
+  nombre: string;
+  email: string;
+  cargo: string;
+  rol_negocio: RolNegocio;
+  activo: boolean;
+  creado: string;
+  actualizado: string;
+}
+
+export interface AuditoriaLocal {
+  id: string;
+  local_id: string;
+  usuario_id: string | null;
+  usuario_nombre: string;
+  usuario_rol: string;
+  modulo: ModuloAuditoriaLocal;
+  accion: AccionAuditoriaLocal;
+  entidad_id: string | null;
+  detalle: string;
+  datos_previos: Record<string, unknown> | null;
+  datos_nuevos: Record<string, unknown> | null;
+  fecha: string;
+}
+
 export interface PerfilAdmin {
   id: string;
   nombre: string;
   rol: string;
+}
+
+export interface PerfilUsuario {
+  id: string;
+  nombre: string;
+  email: string;
+  telefono: string | null;
+  rol: RolUsuario;
+  local_id: string | null;
+  negocio_rol: RolNegocio | null;
+  estado: EstadoCuenta;
+  acepto_terminos_en: string | null;
+  creado: string;
 }
 
 export interface Evento {
@@ -67,11 +180,14 @@ export interface LocalDetalle extends LocalBase {
   lng: number;
   fotos: Foto[];
   horarios: Horario[];
+  productos?: ProductoLocal[];
+  reels?: ReelLocal[];
 }
 
 export type OrdenCatalogo = 'cercania' | 'precio_asc' | 'precio_desc' | 'recientes';
 
 export interface FiltrosCatalogo {
+  q?: string;
   precioMax?: number;
   rango?: RangoPresupuesto;
   categoria?: string;

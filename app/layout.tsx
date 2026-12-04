@@ -1,26 +1,35 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import { Figtree, Outfit } from 'next/font/google';
+import { ProveedorSesion } from '@/compartido/proveedores/ProveedorSesion';
 import './globals.css';
 
-const plusJakarta = Plus_Jakarta_Sans({
+const outfit = Outfit({
   subsets: ['latin'],
-  variable: '--font-plus-jakarta',
+  weight: ['600', '700', '800'],
+  variable: '--font-outfit',
+  display: 'swap',
+});
+
+const figtree = Figtree({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-figtree',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
   title: {
-    default: 'JAKU | Planes en Huamanga según tu presupuesto',
+    default: 'JAKU | Tu plan ideal en Huamanga según tu presupuesto y cercanía',
     template: '%s | JAKU Huamanga',
   },
   description:
-    'Descubre restaurantes, cafés, bares, cines y lugares para salir en Huamanga, Ayacucho, filtrados por presupuesto y cercanía.',
+    'Descubre dónde ir, qué hacer y cuánto gastar en Huamanga, Ayacucho. Encuentra restaurantes, cafés, bares, miradores y más según tu presupuesto por persona.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#2563eb',
+  themeColor: '#1E56F0',
 };
 
 export default function RootLayout({
@@ -29,8 +38,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={plusJakarta.variable}>
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="es" className={`${outfit.variable} ${figtree.variable}`}>
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-[#0B1226] antialiased">
+        <ProveedorSesion>{children}</ProveedorSesion>
+      </body>
     </html>
   );
 }

@@ -1,6 +1,10 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  esPeticionHttps,
+  opcionesCookieIframe,
+} from '@/compartido/supabase/config';
 
 export async function crearClienteSupabaseServidor(): Promise<SupabaseClient> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,6 +17,8 @@ export async function crearClienteSupabaseServidor(): Promise<SupabaseClient> {
   }
 
   const cookieStore = await cookies();
+  const headerStore = await headers();
+  const esHttps = esPeticionHttps(headerStore);
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -22,7 +28,11 @@ export async function crearClienteSupabaseServidor(): Promise<SupabaseClient> {
       setAll(cookiesToSet) {
         try {
           cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
+            cookieStore.set(
+              name,
+              value,
+              opcionesCookieIframe(esHttps, options)
+            );
           });
         } catch {
           // En Server Components la escritura de cookies se ignora de forma segura.

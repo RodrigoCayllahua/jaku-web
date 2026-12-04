@@ -7,6 +7,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
 
   const entradaCruda = {
+    q: searchParams.get('q') ?? undefined,
     precio_max: searchParams.get('precio_max') ?? undefined,
     rango: searchParams.get('rango') ?? undefined,
     categoria: searchParams.get('categoria') ?? undefined,
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const resultado = await buscarLocalesCatalogo({
+      q: validacion.data.q,
       precioMax: validacion.data.precio_max,
       rango: validacion.data.rango,
       categoria: validacion.data.categoria,

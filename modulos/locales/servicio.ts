@@ -10,6 +10,10 @@ import type {
   RangoPresupuesto,
 } from '@/compartido/tipos';
 import { parsearUbicacionPostGIS } from '@/modulos/locales/ubicacion';
+import {
+  listarProductosLocal,
+  listarReelsLocal,
+} from '@/modulos/negocios/servicio';
 
 interface FilaLocalCruda {
   id: string;
@@ -38,7 +42,13 @@ export async function obtenerLocalVerificadoPorSlug(
   slug: string
 ): Promise<LocalDetalle | null> {
   if (!tieneSupabasePublico()) {
-    return obtenerLocalVerificadoPorSlugMock(slug);
+    const mock = obtenerLocalVerificadoPorSlugMock(slug);
+    if (!mock) return null;
+    const [productos, reels] = await Promise.all([
+      listarProductosLocal(mock.id, true),
+      listarReelsLocal(mock.id, true),
+    ]);
+    return { ...mock, productos, reels };
   }
 
   const supabase = await crearClienteSupabaseServidor();
@@ -88,6 +98,11 @@ export async function obtenerLocalVerificadoPorSlug(
     }))
     .sort((a, b) => a.dia - b.dia);
 
+  const [productos, reels] = await Promise.all([
+    listarProductosLocal(fila.id, true),
+    listarReelsLocal(fila.id, true),
+  ]);
+
   return {
     id: fila.id,
     nombre: fila.nombre,
@@ -104,5 +119,7 @@ export async function obtenerLocalVerificadoPorSlug(
     lng: coords.lng,
     fotos: fotosOrdenadas,
     horarios: horariosOrdenados,
+    productos,
+    reels,
   };
 }

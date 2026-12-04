@@ -1,6 +1,6 @@
-import Link from 'next/link';
-import { MapPin, ShieldCheck } from 'lucide-react';
 import { LIMITE_PAGINA_CATALOGO } from '@/compartido/constantes/huamanga';
+import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
+import { PiePagina } from '@/compartido/componentes/PiePagina';
 import { buscarLocalesCatalogo } from '@/modulos/catalogo/servicio';
 import { VistaExplorar } from '@/modulos/catalogo/componentes/VistaExplorar';
 
@@ -13,6 +13,11 @@ export default async function PaginaExplorar({
 }) {
   const params = await searchParams;
 
+  const qParam =
+    typeof params.q === 'string' && params.q.trim() !== ''
+      ? params.q.trim()
+      : undefined;
+
   const rangoParam =
     typeof params.rango === 'string' ? Number(params.rango) : undefined;
   const rangoValido =
@@ -24,6 +29,10 @@ export default async function PaginaExplorar({
     typeof params.precio_max === 'string'
       ? Number(params.precio_max)
       : undefined;
+  const precioMaxValido =
+    precioMaxParam && Number.isFinite(precioMaxParam) && precioMaxParam > 0
+      ? precioMaxParam
+      : undefined;
 
   const categoriaParam =
     typeof params.categoria === 'string' && params.categoria.trim() !== ''
@@ -31,11 +40,9 @@ export default async function PaginaExplorar({
       : undefined;
 
   const datosIniciales = await buscarLocalesCatalogo({
+    q: qParam,
     rango: rangoValido,
-    precioMax:
-      precioMaxParam && Number.isFinite(precioMaxParam) && precioMaxParam > 0
-        ? precioMaxParam
-        : undefined,
+    precioMax: precioMaxValido,
     categoria: categoriaParam,
     orden: 'recientes',
     pagina: 1,
@@ -43,50 +50,31 @@ export default async function PaginaExplorar({
   });
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <Link href="/explorar" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-base font-extrabold text-white shadow-sm">
-              J
-            </span>
-            <div>
-              <span className="block text-lg font-extrabold leading-none tracking-tight text-slate-900">
-                JAKU
-              </span>
-              <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                <MapPin className="h-3 w-3 text-orange-500" />
-                Huamanga, Ayacucho
-              </span>
-            </div>
-          </Link>
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
+      <EncabezadoPrincipal />
 
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
-            Administrador
-          </Link>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            ¿Qué hacemos hoy en Huamanga?
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0B1226] sm:text-3xl">
+            Explorar lugares en Huamanga
           </h1>
-          <p className="text-sm text-slate-600">
-            Elige cuánto quieres gastar y encuentra locales verificados cerca de
-            ti en segundos.
+          <p className="text-sm text-[#475569]">
+            Filtra por texto, presupuesto por persona, categoría o cercanía en
+            tiempo real.
           </p>
         </div>
 
         <VistaExplorar
           localesIniciales={datosIniciales.locales}
           hayMasInicial={datosIniciales.hayMas}
+          busquedaInicial={qParam ?? ''}
+          rangoInicial={rangoValido}
+          precioMaxInicial={precioMaxValido ? String(precioMaxValido) : ''}
+          categoriaInicial={categoriaParam ?? ''}
         />
       </main>
+
+      <PiePagina />
     </div>
   );
 }
