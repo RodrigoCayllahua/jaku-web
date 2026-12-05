@@ -1,0 +1,856 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  BadgeCheck,
+  CheckCircle2,
+  Clock,
+  Compass,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  List,
+  LogOut,
+  MapPin,
+  Plus,
+  Search,
+  ShieldCheck,
+  Store,
+  Trash2,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react';
+import type { EstadoLocal, PerfilAdmin } from '@/compartido/tipos';
+import { formatearMoneda } from '@/compartido/utilidades/formato';
+import { FormularioLocalAdmin } from '@/modulos/admin/componentes/FormularioLocalAdmin';
+import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
+import type { SedeInfo } from '@/modulos/adminSede/servicio';
+
+interface PropiedadesPanelAdminSedeView {
+  perfil: PerfilAdmin;
+  sede: SedeInfo;
+  locales: LocalAdminConMetricas[];
+  estadisticas: {
+    totalLocales: number;
+    verificados: number;
+    borradores: number;
+    visitasTotales: number;
+  };
+}
+
+export function PanelAdminSedeView({
+  perfil,
+  sede,
+  locales: localesIniciales,
+  estadisticas,
+}: PropiedadesPanelAdminSedeView) {
+  const router = useRouter();
+  const [pestanaActiva, setPestanaActiva] = useState<
+    'dashboard' | 'negocios' | 'personal' | 'auditoria'
+  >('dashboard');
+  const [modoVista, setModoVista] = useState<'cuadricula' | 'lista'>('cuadricula');
+
+  const [locales, setLocales] = useState<LocalAdminConMetricas[]>(localesIniciales);
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | EstadoLocal>('todos');
+
+  const [localSupervisado, setLocalSupervisado] = useState<LocalAdminConMetricas | null>(null);
+  const [localEditando, setLocalEditando] = useState<LocalAdminConMetricas | null>(null);
+  const [mostrandoFormulario, setMostrandoFormulario] = useState(false);
+  const [procesandoId, setProcesandoId] = useState<string | null>(null);
+  const [confirmandoEliminarId, setConfirmandoEliminarId] = useState<string | null>(null);
+
+  const localesFiltrados = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    return locales.filter((local) => {
+      const coincideEstado =
+        filtroEstado === 'todos' || local.estado === filtroEstado;
+      const coincideTexto =
+        termino === '' ||
+        local.nombre.toLowerCase().includes(termino) ||
+        local.categoria.toLowerCase().includes(termino) ||
+        local.direccion.toLowerCase().includes(termino);
+      return coincideEstado && coincideTexto;
+    });
+  }, [locales, busqueda, filtroEstado]);
+
+  const manejarCerrarSesion = async () => {
+    try {
+      await fetch('/api/v1/cuenta/logout', { method: 'POST' });
+    } catch {
+      // Ignorar error de red
+    }
+    router.replace('/acceso');
+  };
+
+  const cambiarEstadoRapido = async (
+    local: LocalAdminConMetricas,
+    nuevoEstado: EstadoLocal
+  ) => {
+    setProcesandoId(local.id);
+    try {
+      const res = await fetch(`/api/v1/admin/locales/${local.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      const data = (await res.json()) as { local?: LocalAdminConMetricas };
+      if (res.ok && data.local) {
+        setLocales((prev) =>
+          prev.map((item) => (item.id === local.id ? data.local! : item))
+        );
+        if (localSupervisado?.id === local.id) {
+          setLocalSupervisado(data.local);
+        }
+      }
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
+  const eliminarLocal = async (local: LocalAdminConMetricas) => {
+    setProcesandoId(local.id);
+    try {
+      const res = await fetch(`/api/v1/admin/locales/${local.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        setLocales((prev) => prev.filter((item) => item.id !== local.id));
+        setConfirmandoEliminarId(null);
+        if (localSupervisado?.id === local.id) {
+          setLocalSupervisado(null);
+        }
+      }
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
+  const formatearPresupuestoLimpio = (rango: number, precio: number) => {
+    const etiqueta =
+      rango === 1 ? 'Económico' : rango === 2 ? 'Intermedio' : 'Especial';
+    return `${etiqueta} · ${formatearMoneda(precio)}`;
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1E56F0] text-white font-bold">
+              JS
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-base font-bold text-[#0B1226]">
+                  Panel Admin Sede · {sede.nombre}
+                </h1>
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1E56F0]">
+                  Sede Activa
+                </span>
+              </div>
+              <p className="text-xs text-[#64748B]">
+                Usuario: {perfil.nombre} ({perfil.rol})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/explorar"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#0B1226] transition hover:bg-slate-50"
+            >
+              <Compass className="h-4 w-4 text-[#1E56F0]" />
+              Ver JAKU Público
+            </Link>
+            <button
+              type="button"
+              onClick={() => void manejarCerrarSesion()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <nav className="flex gap-6 overflow-x-auto">
+            {[
+              { id: 'dashboard', etiqueta: 'Dashboard Sede', icono: TrendingUp },
+              { id: 'negocios', etiqueta: 'Negocios de la Sede', icono: Store },
+              { id: 'personal', etiqueta: 'Personal Autorizado', icono: Users },
+              { id: 'auditoria', etiqueta: 'Auditoría y Seguridad', icono: ShieldCheck },
+            ].map((tab) => {
+              const Icono = tab.icono;
+              const activo = pestanaActiva === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setPestanaActiva(tab.id as typeof pestanaActiva);
+                    setMostrandoFormulario(false);
+                  }}
+                  className={`inline-flex items-center gap-2 border-b-2 px-1 py-3.5 text-xs font-semibold transition ${
+                    activo
+                      ? 'border-[#1E56F0] text-[#1E56F0]'
+                      : 'border-transparent text-[#64748B] hover:text-[#0B1226]'
+                  }`}
+                >
+                  <Icono className="h-4 w-4" />
+                  {tab.etiqueta}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        {/* ========================================================================= */}
+        {/* PESTAÑA 1: DASHBOARD SEDE */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'dashboard' && (
+          <div className="space-y-6">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Total Negocios Sede
+                  </span>
+                  <Store className="h-5 w-5 text-[#1E56F0]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {locales.length}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">Establecimientos registrados</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Negocios Verificados
+                  </span>
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {locales.filter((l) => l.estado === 'verificado').length}
+                </p>
+                <p className="mt-1 text-xs text-emerald-600 font-medium">Publicados en el catálogo</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Borradores / Pendientes
+                  </span>
+                  <Clock className="h-5 w-5 text-amber-600" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {locales.filter((l) => l.estado === 'borrador').length}
+                </p>
+                <p className="mt-1 text-xs text-amber-600 font-medium">En revisión de sede</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Visitas Totales
+                  </span>
+                  <TrendingUp className="h-5 w-5 text-[#FF7A59]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {estadisticas.visitasTotales}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">Interacciones en la sede</p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+              <h2 className="font-display text-lg font-bold text-[#0B1226]">Información Operativa de la Sede</h2>
+              <div className="mt-4 grid gap-4 sm:grid-cols-3 text-sm">
+                <div className="rounded-xl bg-[#F8FAFC] p-4 border border-slate-100">
+                  <p className="text-xs font-bold text-[#64748B]">Ciudad y Zona</p>
+                  <p className="mt-1 font-semibold text-[#0B1226]">{sede.ciudad} — {sede.zona}</p>
+                </div>
+                <div className="rounded-xl bg-[#F8FAFC] p-4 border border-slate-100">
+                  <p className="text-xs font-bold text-[#64748B]">Estado Operativo</p>
+                  <p className="mt-1 font-semibold text-emerald-600">Sede Operativa y Sincronizada</p>
+                </div>
+                <div className="rounded-xl bg-[#F8FAFC] p-4 border border-slate-100">
+                  <p className="text-xs font-bold text-[#64748B]">Administrador Asignado</p>
+                  <p className="mt-1 font-semibold text-[#0B1226]">{perfil.nombre}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 2: NEGOCIOS DE LA SEDE (CON VISTA CUADRÍCULA Y LISTA) */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'negocios' && (
+          <div className="space-y-4">
+            {mostrandoFormulario ? (
+              <FormularioLocalAdmin
+                localInicial={localEditando}
+                alCancelar={() => {
+                  setMostrandoFormulario(false);
+                  setLocalEditando(null);
+                }}
+                alGuardarExito={(localGuardado) => {
+                  setLocales((prev) => {
+                    const existe = prev.some((l) => l.id === localGuardado.id);
+                    if (existe) {
+                      return prev.map((l) =>
+                        l.id === localGuardado.id ? localGuardado : l
+                      );
+                    }
+                    return [localGuardado, ...prev];
+                  });
+                  setMostrandoFormulario(false);
+                  setLocalEditando(null);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-1 flex-wrap gap-2">
+                    <div className="relative min-w-[220px] flex-1">
+                      <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Buscar por nombre, categoría o dirección..."
+                        value={busqueda}
+                        onChange={(e) => setBusqueda(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#1E56F0]"
+                      />
+                    </div>
+
+                    <select
+                      value={filtroEstado}
+                      onChange={(e) =>
+                        setFiltroEstado(e.target.value as 'todos' | EstadoLocal)
+                      }
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                    >
+                      <option value="todos">Todos los estados ({locales.length})</option>
+                      <option value="verificado">Verificados</option>
+                      <option value="borrador">Borradores</option>
+                      <option value="oculto">Ocultos</option>
+                    </select>
+
+                    {/* Alternador de Vista: Cuadrícula o Lista */}
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setModoVista('cuadricula')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          modoVista === 'cuadricula'
+                            ? 'bg-white text-[#1E56F0] shadow-xs'
+                            : 'text-[#64748B] hover:text-[#0B1226]'
+                        }`}
+                        title="Vista Cuadrícula"
+                      >
+                        <LayoutGrid className="h-3.5 w-3.5" />
+                        Cuadrícula
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModoVista('lista')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          modoVista === 'lista'
+                            ? 'bg-white text-[#1E56F0] shadow-xs'
+                            : 'text-[#64748B] hover:text-[#0B1226]'
+                        }`}
+                        title="Vista Lista"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                        Lista
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalEditando(null);
+                      setMostrandoFormulario(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Registrar negocio en sede
+                  </button>
+                </div>
+
+                {/* VISTA 1: CUADRÍCULA */}
+                {modoVista === 'cuadricula' ? (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {localesFiltrados.length === 0 ? (
+                      <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-[#64748B]">
+                        No hay locales en la sede que coincidan con la búsqueda.
+                      </div>
+                    ) : (
+                      localesFiltrados.map((local) => (
+                        <div
+                          key={local.id}
+                          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-sm"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between">
+                              <span className="rounded-lg bg-[#E6F1FF] px-2.5 py-1 text-xs font-bold text-[#1E56F0]">
+                                {local.categoria}
+                              </span>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  local.estado === 'verificado'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {local.estado}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setLocalSupervisado(local)}
+                              className="mt-3 text-left font-display text-base font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
+                            >
+                              {local.nombre}
+                            </button>
+                            <p className="mt-1 text-xs text-[#64748B] flex items-center gap-1">
+                              <MapPin className="h-3 w-3 text-[#1E56F0]" />
+                              {local.direccion}
+                            </p>
+                            <p className="mt-2 text-xs font-medium text-slate-700">
+                              {formatearPresupuestoLimpio(local.rango, local.precio_ref)}
+                            </p>
+                          </div>
+
+                          <div className="mt-5 border-t border-slate-100 pt-3">
+                            <div className="flex items-center justify-between text-xs text-[#64748B] mb-3">
+                              <span>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></span>
+                              <span>Llegar: <strong>{local.metricas.comoLlegar}</strong></span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setLocalSupervisado(local)}
+                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                              >
+                                Supervisar
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void cambiarEstadoRapido(
+                                    local,
+                                    local.estado === 'verificado' ? 'oculto' : 'verificado'
+                                  )
+                                }
+                                title={local.estado === 'verificado' ? 'Ocultar' : 'Verificar'}
+                                className="rounded-xl border border-slate-200 p-2 text-[#0B1226] hover:bg-slate-50"
+                              >
+                                {local.estado === 'verificado' ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLocalEditando(local);
+                                  setMostrandoFormulario(true);
+                                }}
+                                title="Editar"
+                                className="rounded-xl border border-slate-200 p-2 text-blue-600 hover:bg-blue-50"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+
+                              {confirmandoEliminarId === local.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={procesandoId === local.id}
+                                    onClick={() => void eliminarLocal(local)}
+                                    className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmandoEliminarId(null)}
+                                    className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmandoEliminarId(local.id)}
+                                  title="Eliminar"
+                                  className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : (
+                  /* VISTA 2: LISTA (TABLA EJECUTIVA) */
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Establecimiento</th>
+                            <th className="px-4 py-3">Presupuesto</th>
+                            <th className="px-4 py-3">Estado</th>
+                            <th className="px-4 py-3">Interacciones</th>
+                            <th className="px-4 py-3 text-right">Supervisión y Acciones</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {localesFiltrados.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="px-4 py-10 text-center text-sm text-slate-500"
+                              >
+                                No hay locales en la sede que coincidan con la búsqueda.
+                              </td>
+                            </tr>
+                          ) : (
+                            localesFiltrados.map((local) => (
+                              <tr key={local.id} className="hover:bg-slate-50/70">
+                                <td className="px-4 py-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setLocalSupervisado(local)}
+                                    className="text-left font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
+                                  >
+                                    {local.nombre}
+                                  </button>
+                                  <p className="text-xs text-[#64748B]">
+                                    {local.categoria} · {local.direccion}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3 text-xs font-medium text-slate-700">
+                                  {formatearPresupuestoLimpio(local.rango, local.precio_ref)}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                      local.estado === 'verificado'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-amber-50 text-amber-700'
+                                    }`}
+                                  >
+                                    {local.estado === 'verificado' && (
+                                      <BadgeCheck className="h-3.5 w-3.5" />
+                                    )}
+                                    {local.estado}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-xs text-[#64748B]">
+                                  <div>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></div>
+                                  <div>Llegar: {local.metricas.comoLlegar} · Compartidos: {local.metricas.compartidos}</div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex justify-end items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setLocalSupervisado(local)}
+                                      title="Supervisar este negocio"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                                    >
+                                      Supervisar
+                                    </button>
+
+                                    {local.estado !== 'verificado' ? (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          void cambiarEstadoRapido(local, 'verificado')
+                                        }
+                                        title="Publicar en catálogo"
+                                        className="rounded-lg border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100"
+                                      >
+                                        <Eye className="h-4 w-4" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          void cambiarEstadoRapido(local, 'oculto')
+                                        }
+                                        title="Ocultar del catálogo"
+                                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
+                                      >
+                                        <EyeOff className="h-4 w-4" />
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setLocalEditando(local);
+                                        setMostrandoFormulario(true);
+                                      }}
+                                      title="Editar datos"
+                                      className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 hover:bg-blue-50"
+                                    >
+                                      <Edit3 className="h-4 w-4" />
+                                    </button>
+
+                                    {confirmandoEliminarId === local.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={procesandoId === local.id}
+                                          onClick={() => void eliminarLocal(local)}
+                                          className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                        >
+                                          Confirmar
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={procesandoId === local.id}
+                                          onClick={() =>
+                                            setConfirmandoEliminarId(null)
+                                          }
+                                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                                        >
+                                          Cancelar
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          setConfirmandoEliminarId(local.id)
+                                        }
+                                        title="Eliminar de la sede"
+                                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 3: PERSONAL AUTORIZADO DE LA SEDE */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'personal' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="font-display text-lg font-bold text-[#0B1226]">Personal Autorizado de la Sede</h2>
+            <p className="mt-1 text-xs text-[#64748B]">Gestión de operadores y editores autorizados en la jurisdicción.</p>
+            <div className="mt-6 rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-[#64748B]">
+              No hay personal adicional registrado en esta sede. El Super Admin puede asignar administradores adicionales.
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 4: AUDITORÍA Y SEGURIDAD */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'auditoria' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="font-display text-lg font-bold text-[#0B1226]">Auditoría y Seguridad de Sede</h2>
+            <p className="mt-1 text-xs text-[#64748B]">Registro inmutable de actividades en la sede Huamanga Centro.</p>
+            <div className="mt-6 space-y-3">
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-[#F8FAFC] p-4 text-xs">
+                <div>
+                  <p className="font-semibold text-[#0B1226]">Acceso administrativo registrado</p>
+                  <p className="text-[#64748B]">Sesión iniciada correctamente por {perfil.nombre}</p>
+                </div>
+                <span className="font-mono text-[11px] text-[#64748B]">Hace unos momentos</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* ========================================================================= */}
+      {/* MODAL DE SUPERVISIÓN DE NEGOCIO (ADMIN SEDE) */}
+      {/* ========================================================================= */}
+      {localSupervisado && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#D5E5FF] bg-white p-6 shadow-xl sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-[#E6F1FF] px-2.5 py-0.5 text-xs font-bold text-[#1E56F0]">
+                    {localSupervisado.categoria}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
+                      localSupervisado.estado === 'verificado'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {localSupervisado.estado}
+                  </span>
+                </div>
+                <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {localSupervisado.nombre}
+                </h2>
+                <p className="text-xs text-[#64748B] flex items-center gap-1 mt-1">
+                  <MapPin className="h-3.5 w-3.5 text-[#1E56F0]" />
+                  {localSupervisado.direccion}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLocalSupervisado(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Presupuesto</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {formatearPresupuestoLimpio(localSupervisado.rango, localSupervisado.precio_ref)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Teléfono</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.telefono || 'No registrado'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Interacciones Sede</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.metricas.vistas} vistas · {localSupervisado.metricas.comoLlegar} cómo llegar
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-slate-100 bg-[#F8FAFC] p-4 text-xs">
+              <p className="font-bold text-[#64748B]">Descripción del local</p>
+              <p className="mt-1 leading-relaxed text-[#0B1226]">
+                {localSupervisado.descripcion || 'Sin descripción registrada.'}
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={`/local/${localSupervisado.slug}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E56F0] hover:underline"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Ver ficha pública en JAKU
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nuevo = localSupervisado.estado === 'verificado' ? 'oculto' : 'verificado';
+                    void cambiarEstadoRapido(localSupervisado, nuevo);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B] hover:text-[#0B1226]"
+                >
+                  {localSupervisado.estado === 'verificado' ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+                      Ocultar negocio
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                      Verificar negocio
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = localSupervisado;
+                    setLocalSupervisado(null);
+                    setLocalEditando(target);
+                    setMostrandoFormulario(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Editar datos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = localSupervisado;
+                    setLocalSupervisado(null);
+                    setConfirmandoEliminarId(target.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Eliminar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocalSupervisado(null)}
+                  className="rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8]"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

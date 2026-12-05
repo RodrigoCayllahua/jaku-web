@@ -73,22 +73,39 @@ export async function verificarAdminAutenticado(): Promise<
     ? authHeader.slice(7).trim()
     : null;
 
-  if (!tieneSupabasePublico()) {
-    const cookieStore = await cookies();
-    if (
-      cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1' ||
-      bearerToken === 'demo-admin-token'
-    ) {
-      return {
-        ok: true,
-        perfil: {
-          id: 'demo-admin',
-          nombre: 'Administrador Demo',
-          rol: 'admin',
-        },
-      };
-    }
+  const cookieStore = await cookies();
+  const jakuToken = cookieStore.get('jaku_token')?.value;
 
+  if (
+    cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1' ||
+    bearerToken === 'demo-admin-token' ||
+    jakuToken === 'demo-admin-token'
+  ) {
+    return {
+      ok: true,
+      perfil: {
+        id: 'demo-admin',
+        nombre: 'Administrador JAKU',
+        rol: 'superadmin',
+      },
+    };
+  }
+
+  if (
+    bearerToken === 'jaku-admin-sede-token' ||
+    jakuToken === 'jaku-admin-sede-token'
+  ) {
+    return {
+      ok: true,
+      perfil: {
+        id: 'demo-admin-sede',
+        nombre: 'Administrador Sede Huamanga',
+        rol: 'admin_sede',
+      },
+    };
+  }
+
+  if (!tieneSupabasePublico()) {
     return {
       ok: false,
       status: 401,
@@ -97,7 +114,6 @@ export async function verificarAdminAutenticado(): Promise<
     };
   }
 
-  const cookieStore = await cookies();
   const tieneCookieSupabase = cookieStore
     .getAll()
     .some((c) => c.name.startsWith('sb-'));

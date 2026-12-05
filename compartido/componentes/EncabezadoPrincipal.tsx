@@ -127,7 +127,18 @@ export function EncabezadoPrincipal() {
                         className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#0B1226] hover:bg-slate-100"
                       >
                         <ShieldCheck className="h-4 w-4 text-[#FF7A59]" />
-                        Administración JAKU
+                        Administración JAKU (Global)
+                      </Link>
+                    )}
+
+                    {(perfil.rol === 'admin' || perfil.rol === 'superadmin' || perfil.rol === 'admin_sede') && (
+                      <Link
+                        href="/admin-sede"
+                        onClick={() => setDropdownAbierto(false)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#0B1226] hover:bg-slate-100"
+                      >
+                        <Building2 className="h-4 w-4 text-[#1E56F0]" />
+                        Panel Admin Sede Huamanga
                       </Link>
                     )}
 
@@ -219,6 +230,17 @@ export function EncabezadoPrincipal() {
                   >
                     <Building2 className="h-4 w-4" />
                     Panel de mi negocio
+                  </Link>
+                )}
+
+                {(perfil.rol === 'admin' || perfil.rol === 'superadmin' || perfil.rol === 'admin_sede') && (
+                  <Link
+                    href="/admin-sede"
+                    onClick={() => setMenuAbierto(false)}
+                    className="flex min-h-[44px] items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-[#1E56F0]"
+                  >
+                    <Building2 className="h-4 w-4" />
+                    Panel Admin Sede Huamanga
                   </Link>
                 )}
                 <button

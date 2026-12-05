@@ -5,20 +5,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   Mail,
-  ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { LogoJaku } from '@/compartido/componentes/LogoJaku';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type { PerfilUsuario } from '@/compartido/tipos';
+import { guardarTokenAdmin } from '@/modulos/admin/clienteAuth';
 
-type ModoAcceso = 'login' | 'registro' | 'recuperar' | 'negocio';
+type ModoAcceso = 'login' | 'registro' | 'recuperar';
 
 interface PropiedadesPortalAcceso {
   modoInicial: ModoAcceso;
@@ -35,6 +35,7 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
   const [confirmarPassword, setConfirmarPassword] = useState('');
   const [aceptoTerminos, setAceptoTerminos] = useState(false);
   const [mostrarPass, setMostrarPass] = useState(false);
+  const [mostrarConfirmarPass, setMostrarConfirmarPass] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensajeOk, setMensajeOk] = useState<string | null>(null);
@@ -44,17 +45,18 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
     setModo(nuevo);
     setError(null);
     setMensajeOk(null);
+    setPassword('');
+    setConfirmarPassword('');
   };
 
-  const manejarLogin = async (e: FormEvent, esNegocio: boolean) => {
+  const manejarLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setMensajeOk(null);
     setCargando(true);
 
     try {
-      const endpoint = esNegocio ? '/api/v1/negocio/login' : '/api/v1/cuenta/login';
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/v1/cuenta/login', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -65,12 +67,13 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
         ok?: boolean;
         accessToken?: string | null;
         perfil?: PerfilUsuario;
+        destino?: string;
         favoritosIds?: string[];
         error?: { mensaje?: string };
       };
 
       if (!res.ok || !data.perfil) {
-        setError(data.error?.mensaje ?? 'No se pudo iniciar sesión.');
+        setError(data.error?.mensaje ?? 'Correo o contraseña incorrectos.');
         return;
       }
 
@@ -80,14 +83,15 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
         accessToken: data.accessToken ?? null,
       });
 
-      if (esNegocio || data.perfil.local_id) {
-        router.push('/mi-negocio');
-      } else {
-        router.push('/explorar');
+      if (data.perfil.rol === 'admin' || data.perfil.rol === 'superadmin') {
+        guardarTokenAdmin(data.accessToken);
       }
+
+      const destino = data.destino ?? (data.perfil.local_id ? '/mi-negocio' : '/explorar');
+      router.push(destino);
       router.refresh();
     } catch {
-      setError('Ocurrió un error de conexión. Intenta nuevamente.');
+      setError('Ocurrió un error de conexión al iniciar sesión. Inténtalo de nuevo.');
     } finally {
       setCargando(false);
     }
@@ -140,7 +144,7 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
       if (data.requiereConfirmacion || !data.perfil) {
         setMensajeOk(
           data.mensaje ??
-            'Cuenta creada. Revisa tu correo electrónico para confirmar tu cuenta antes de iniciar sesión.'
+            'Cuenta creada con éxito. Revisa tu correo para confirmarla antes de iniciar sesión.'
         );
         return;
       }
@@ -185,7 +189,7 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
 
       setMensajeOk(
         data.mensaje ??
-          'Si el correo está registrado, enviamos instrucciones para restablecer tu contraseña.'
+          'Si el correo está registrado en JAKU, enviamos instrucciones para restablecer tu contraseña.'
       );
     } catch {
       setError('No pudimos procesar tu solicitud en este momento.');
@@ -195,256 +199,343 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Columna izquierda: formulario principal */}
-        <div className="rounded-2xl border border-[#D5E5FF] bg-white p-6 shadow-sm sm:p-8 lg:col-span-7">
-          <div className="flex flex-wrap gap-1.5 rounded-xl bg-[#E6F1FF]/70 p-1">
-            {[
-              { id: 'login' as const, label: 'Iniciar sesión' },
-              { id: 'registro' as const, label: 'Crear cuenta' },
-              { id: 'negocio' as const, label: 'Soy negocio' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => cambiarModo(tab.id)}
-                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition sm:text-sm ${
-                  modo === tab.id
-                    ? 'bg-white text-[#0B1226] shadow-sm'
-                    : 'text-[#475569] hover:text-[#0B1226]'
-                }`}
+    <div className="mx-auto flex w-full max-w-md flex-col items-center justify-center px-4 py-12 sm:px-6">
+      <div className="w-full rounded-3xl border border-[#D5E5FF] bg-white p-7 shadow-sm sm:p-9">
+        {/* Logotipo JAKU destacado */}
+        <div className="flex flex-col items-center text-center">
+          <Link
+            href="/"
+            className="inline-flex focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E56F0]"
+          >
+            <LogoJaku variante="completo" fondo="claro" />
+          </Link>
+          <h1 className="mt-5 font-display text-2xl font-extrabold text-[#0B1226]">
+            {modo === 'login' && 'Iniciar sesión'}
+            {modo === 'registro' && 'Crear cuenta'}
+            {modo === 'recuperar' && 'Recuperar contraseña'}
+          </h1>
+          <p className="mt-1.5 text-xs text-[#64748B]">
+            {modo === 'login' && 'Ingresa a tu cuenta para continuar en JAKU'}
+            {modo === 'registro' && 'Regístrate como cliente para guardar tus lugares favoritos'}
+            {modo === 'recuperar' && 'Ingresa tu correo para recibir las instrucciones'}
+          </p>
+        </div>
+
+        {/* Notificaciones de error o éxito */}
+        {error && (
+          <div
+            role="alert"
+            className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+          >
+            {error}
+          </div>
+        )}
+
+        {mensajeOk && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <p>{mensajeOk}</p>
+          </div>
+        )}
+
+        {/* 1. Formulario Único de Inicio de Sesión */}
+        {modo === 'login' && (
+          <form onSubmit={manejarLogin} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="correo-login"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-6">
-            {modo === 'login' && (
-              <>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B1226]">
-                  Bienvenido de vuelta a JAKU
-                </h1>
-                <p className="mt-1 text-sm text-[#475569]">
-                  Accede a tus lugares favoritos y gestiona tu perfil en Huamanga.
-                </p>
-              </>
-            )}
-
-            {modo === 'registro' && (
-              <>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B1226]">
-                  Crea tu cuenta gratis en JAKU
-                </h1>
-                <p className="mt-1 text-sm text-[#475569]">
-                  Guarda tus lugares favoritos, comparte experiencias y descubre
-                  Huamanga a tu presupuesto.
-                </p>
-              </>
-            )}
-
-            {modo === 'negocio' && (
-              <>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B1226]">
-                  Panel independiente de negocio
-                </h1>
-                <p className="mt-1 text-sm text-[#475569]">
-                  Ingresa con el correo y contraseña exclusivos de tu establecimiento
-                  para gestionar platillos, servicios, reels/ofertas, equipo y auditoría.
-                </p>
-              </>
-            )}
-
-            {modo === 'recuperar' && (
-              <>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B1226]">
-                  Recuperar contraseña
-                </h1>
-                <p className="mt-1 text-sm text-[#475569]">
-                  Ingresa tu correo electrónico y te enviaremos un enlace seguro
-                  para crear una nueva contraseña.
-                </p>
-              </>
-            )}
-          </div>
-
-          {error && (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {error}
-            </div>
-          )}
-
-          {mensajeOk && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-              <span>{mensajeOk}</span>
-            </div>
-          )}
-
-          {modo === 'registro' ? (
-            <form onSubmit={manejarRegistro} className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="reg-nombre"
-                  className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
-                >
-                  Nombre completo
-                </label>
-                <input
-                  id="reg-nombre"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej. Valeria Quispe"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="reg-email"
-                  className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
-                >
-                  Correo electrónico
-                </label>
-                <input
-                  id="reg-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tucorreo@ejemplo.com"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="reg-pass"
-                    className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
-                  >
-                    Contraseña (mín. 8 caracteres)
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="reg-pass"
-                      type={mostrarPass ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-3.5 pr-10 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setMostrarPass((v) => !v)}
-                      aria-label={mostrarPass ? 'Ocultar contraseña' : 'Ver contraseña'}
-                      className="absolute right-2.5 top-2.5 p-1 text-[#64748B] hover:text-[#0B1226]"
-                    >
-                      {mostrarPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="reg-confirm"
-                    className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
-                  >
-                    Confirmar contraseña
-                  </label>
-                  <input
-                    id="reg-confirm"
-                    type={mostrarPass ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={confirmarPassword}
-                    onChange={(e) => setConfirmarPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-start gap-2.5 text-xs leading-relaxed text-[#475569]">
-                <input
-                  type="checkbox"
-                  checked={aceptoTerminos}
-                  onChange={(e) => setAceptoTerminos(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#1E56F0] focus:ring-[#1E56F0]"
-                />
-                <span>
-                  Acepto los{' '}
-                  <button
-                    type="button"
-                    onClick={() => setVerLegal('terminos')}
-                    className="font-semibold text-[#1E56F0] underline"
-                  >
-                    Términos de uso
-                  </button>{' '}
-                  y la{' '}
-                  <button
-                    type="button"
-                    onClick={() => setVerLegal('privacidad')}
-                    className="font-semibold text-[#1E56F0] underline"
-                  >
-                    Política de privacidad
-                  </button>{' '}
-                  de JAKU.
-                </span>
+                Correo electrónico
               </label>
+              <input
+                id="correo-login"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+              />
+            </div>
 
-              <button
-                type="submit"
-                disabled={cargando}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
-              >
-                {cargando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
-                Crear cuenta gratis
-              </button>
-            </form>
-          ) : modo === 'recuperar' ? (
-            <form onSubmit={manejarRecuperar} className="mt-6 space-y-4">
-              <div>
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
                 <label
-                  htmlFor="rec-email"
-                  className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
+                  htmlFor="pass-login"
+                  className="block text-xs font-semibold text-[#0B1226]"
                 >
-                  Correo registrado
+                  Contraseña
                 </label>
-                <input
-                  id="rec-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tucorreo@ejemplo.com"
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                />
+                <button
+                  type="button"
+                  onClick={() => cambiarModo('recuperar')}
+                  className="text-xs font-medium text-[#1E56F0] hover:underline"
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
               </div>
+              <div className="relative">
+                <input
+                  id="pass-login"
+                  type={mostrarPass ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-3.5 pr-11 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarPass((v) => !v)}
+                  aria-label={mostrarPass ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  className="absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-slate-200 hover:text-[#0B1226]"
+                >
+                  {mostrarPass ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
 
-              <button
-                type="submit"
-                disabled={cargando}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
+            <button
+              type="submit"
+              disabled={cargando}
+              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
+            >
+              {cargando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <KeyRound className="h-4 w-4" />
+              )}
+              Iniciar sesión
+            </button>
+
+            <div className="border-t border-slate-100 pt-4 text-center">
+              <p className="text-xs text-[#64748B]">
+                ¿No tienes una cuenta?{' '}
+                <button
+                  type="button"
+                  onClick={() => cambiarModo('registro')}
+                  className="font-semibold text-[#1E56F0] hover:underline"
+                >
+                  Crear cuenta de cliente
+                </button>
+              </p>
+            </div>
+          </form>
+        )}
+
+        {/* 2. Registro Público Exclusivo para Clientes */}
+        {modo === 'registro' && (
+          <form onSubmit={manejarRegistro} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="registro-nombre"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
               >
-                {cargando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Mail className="h-4 w-4" />
-                )}
-                Enviar enlace de recuperación
-              </button>
+                Nombre completo
+              </label>
+              <input
+                id="registro-nombre"
+                type="text"
+                required
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Ej. Rodrigo Cayllahua"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+              />
+            </div>
 
+            <div>
+              <label
+                htmlFor="registro-correo"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
+              >
+                Correo electrónico
+              </label>
+              <input
+                id="registro-correo"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="registro-pass"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
+              >
+                Contraseña
+              </label>
+              <div className="relative">
+                <input
+                  id="registro-pass"
+                  type={mostrarPass ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 8 caracteres"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-3.5 pr-11 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarPass((v) => !v)}
+                  aria-label={mostrarPass ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  className="absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-slate-200 hover:text-[#0B1226]"
+                >
+                  {mostrarPass ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="registro-confirmar-pass"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
+              >
+                Confirmar contraseña
+              </label>
+              <div className="relative">
+                <input
+                  id="registro-confirmar-pass"
+                  type={mostrarConfirmarPass ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={confirmarPassword}
+                  onChange={(e) => setConfirmarPassword(e.target.value)}
+                  placeholder="Repite la contraseña"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-3.5 pr-11 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarConfirmarPass((v) => !v)}
+                  aria-label={
+                    mostrarConfirmarPass ? 'Ocultar contraseña' : 'Ver contraseña'
+                  }
+                  className="absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-slate-200 hover:text-[#0B1226]"
+                >
+                  {mostrarConfirmarPass ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 pt-1 text-xs text-[#475569]">
+              <input
+                type="checkbox"
+                required
+                checked={aceptoTerminos}
+                onChange={(e) => setAceptoTerminos(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#1E56F0] focus:ring-[#1E56F0]"
+              />
+              <span>
+                Acepto los{' '}
+                <button
+                  type="button"
+                  onClick={() => setVerLegal('terminos')}
+                  className="font-semibold text-[#1E56F0] underline underline-offset-2"
+                >
+                  Términos de uso
+                </button>{' '}
+                y la{' '}
+                <button
+                  type="button"
+                  onClick={() => setVerLegal('privacidad')}
+                  className="font-semibold text-[#1E56F0] underline underline-offset-2"
+                >
+                  Política de privacidad
+                </button>
+                .
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={cargando}
+              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
+            >
+              {cargando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <UserPlus className="h-4 w-4" />
+              )}
+              Crear cuenta
+            </button>
+
+            <div className="border-t border-slate-100 pt-4 text-center">
+              <p className="text-xs text-[#64748B]">
+                ¿Ya tienes una cuenta?{' '}
+                <button
+                  type="button"
+                  onClick={() => cambiarModo('login')}
+                  className="font-semibold text-[#1E56F0] hover:underline"
+                >
+                  Iniciar sesión
+                </button>
+              </p>
+            </div>
+          </form>
+        )}
+
+        {/* 3. Recuperación de Contraseña */}
+        {modo === 'recuperar' && (
+          <form onSubmit={manejarRecuperar} className="mt-6 space-y-4">
+            <div>
+              <label
+                htmlFor="correo-recuperar"
+                className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
+              >
+                Correo electrónico registrado
+              </label>
+              <input
+                id="correo-recuperar"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={cargando}
+              className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
+            >
+              {cargando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Mail className="h-4 w-4" />
+              )}
+              Enviar instrucciones
+            </button>
+
+            <div className="pt-2 text-center">
               <button
                 type="button"
                 onClick={() => cambiarModo('login')}
@@ -453,198 +544,61 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Volver a iniciar sesión
               </button>
-            </form>
-          ) : (
-            <form
-              onSubmit={(e) => void manejarLogin(e, modo === 'negocio')}
-              className="mt-6 space-y-4"
-            >
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="mb-1.5 block text-xs font-semibold text-[#0B1226]"
-                >
-                  {modo === 'negocio'
-                    ? 'Correo de tu negocio o trabajador'
-                    : 'Correo electrónico'}
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={
-                    modo === 'negocio'
-                      ? 'negocio@tunegocio.pe'
-                      : 'tucorreo@ejemplo.com'
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="login-pass"
-                    className="block text-xs font-semibold text-[#0B1226]"
-                  >
-                    Contraseña
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => cambiarModo('recuperar')}
-                    className="text-xs font-semibold text-[#1E56F0] hover:underline"
-                  >
-                    ¿Olvidaste tu contraseña?
-                  </button>
-                </div>
-                <div className="relative">
-                  <input
-                    id="login-pass"
-                    type={mostrarPass ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-3.5 pr-10 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMostrarPass((v) => !v)}
-                    aria-label={mostrarPass ? 'Ocultar contraseña' : 'Ver contraseña'}
-                    className="absolute right-2.5 top-2.5 p-1 text-[#64748B] hover:text-[#0B1226]"
-                  >
-                    {mostrarPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={cargando}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1640B8] disabled:opacity-60"
-              >
-                {cargando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <KeyRound className="h-4 w-4" />
-                )}
-                {modo === 'negocio'
-                  ? 'Ingresar a mi panel de negocio'
-                  : 'Iniciar sesión'}
-              </button>
-
-              {modo === 'negocio' && (
-                <p className="pt-1 text-center text-xs text-[#475569]">
-                  ¿Tu negocio aún no está en JAKU?{' '}
-                  <Link
-                    href="/registrar-negocio"
-                    className="font-semibold text-[#1E56F0] hover:underline"
-                  >
-                    Regístralo gratis con su cuenta independiente
-                  </Link>
-                </p>
-              )}
-            </form>
-          )}
-        </div>
-
-        {/* Columna derecha: accesos e info */}
-        <div className="flex flex-col justify-between gap-4 lg:col-span-5">
-          <div className="rounded-2xl border border-[#D5E5FF] bg-[#E6F1FF]/60 p-6">
-            <Building2 className="h-6 w-6 text-[#1E56F0]" aria-hidden="true" />
-            <h2 className="mt-3 font-display text-lg font-bold text-[#0B1226]">
-              ¿Administras un negocio en Huamanga?
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#475569]">
-              Cada negocio tiene su panel independiente con contraseña propia para
-              publicar platillos o servicios top, reels de ofertas, gestionar
-              trabajadores y revisar su propia auditoría.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2.5">
-              <Link
-                href="/mi-negocio"
-                className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1640B8]"
-              >
-                Ir a Mi Negocio
-              </Link>
-              <Link
-                href="/registrar-negocio"
-                className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#1E56F0] bg-white px-4 py-2 text-xs font-semibold text-[#1E56F0] transition hover:bg-white/80"
-              >
-                Registrar nuevo negocio
-              </Link>
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <ShieldCheck className="h-6 w-6 text-[#FF7A59]" aria-hidden="true" />
-            <h2 className="mt-3 font-display text-base font-bold text-[#0B1226]">
-              Administración central de JAKU
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#475569]">
-              Acceso exclusivo para el equipo administrador de la plataforma JAKU
-              (verificación de establecimientos y asignación de credenciales).
-            </p>
-            <Link
-              href="/admin"
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E56F0] hover:underline"
-            >
-              Ingresar al panel central
-            </Link>
-          </div>
-        </div>
+          </form>
+        )}
       </div>
 
+      {/* Modal de Términos Legales */}
       {verLegal && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
         >
-          <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <h3 className="font-display text-xl font-bold text-[#0B1226]">
               {verLegal === 'terminos'
                 ? 'Términos de uso de JAKU'
                 : 'Política de privacidad de JAKU'}
             </h3>
-            <div className="mt-3 space-y-2 text-sm leading-relaxed text-[#475569]">
+            <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#475569]">
               {verLegal === 'terminos' ? (
                 <>
                   <p>
-                    JAKU conecta a personas en Huamanga, Ayacucho con comercios
-                    locales según presupuesto referencial por persona, categoría y
-                    cercanía.
+                    JAKU es la plataforma de descubrimiento de negocios y gastronomía
+                    en Huamanga, Ayacucho, orientada a presupuesto referencial por
+                    persona.
                   </p>
                   <p>
-                    Al crear una cuenta te comprometes a proporcionar información
-                    veraz, respetar a los establecimientos y no publicar contenido
-                    ofensivo ni engañoso.
+                    Al registrarte como cliente te comprometes a hacer un uso honesto
+                    y respetuoso de la plataforma, cuidando la integridad de los
+                    establecimientos y de la comunidad ayacuchana.
                   </p>
                 </>
               ) : (
                 <>
                   <p>
-                    Solo recopilamos los datos mínimos necesarios para tu cuenta
-                    (nombre y correo electrónico) y tus lugares guardados como
-                    favoritos.
+                    Recopilamos únicamente los datos mínimos indispensables para tu
+                    cuenta de cliente (nombre, correo y lista de favoritos).
                   </p>
                   <p>
-                    Nunca compartimos ni vendemos tus datos personales a terceros.
-                    La ubicación del navegador solo se usa localmente para calcular
-                    distancias en el mapa cuando tú lo autorizas.
+                    Tus datos se gestionan con altos estándares de seguridad y
+                    confidencialidad bajo la Ley N.° 29733 de Protección de Datos
+                    Personales. Nunca vendemos tu información.
                   </p>
                 </>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setVerLegal(null)}
-              className="mt-5 inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#1E56F0] px-4 py-2 text-sm font-semibold text-white"
-            >
-              Entendido
-            </button>
+            <div className="mt-5 text-right">
+              <button
+                type="button"
+                onClick={() => setVerLegal(null)}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1640B8]"
+              >
+                Aceptar y cerrar
+              </button>
+            </div>
           </div>
         </div>
       )}

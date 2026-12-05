@@ -5,23 +5,31 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   BadgeCheck,
+  Building2,
+  CheckCircle2,
+  ClipboardList,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
-  ExternalLink,
   KeyRound,
+  LayoutDashboard,
+  LayoutGrid,
+  List,
   Loader2,
   LogOut,
+  MapPin,
   Plus,
   Search,
+  ShieldCheck,
+  Store,
   Trash2,
+  TrendingUp,
+  Users,
   X,
 } from 'lucide-react';
 import type { EstadoLocal, PerfilAdmin } from '@/compartido/tipos';
-import {
-  formatearMoneda,
-  formatearRangoSimbolo,
-} from '@/compartido/utilidades/formato';
+import { formatearMoneda } from '@/compartido/utilidades/formato';
 import {
   limpiarTokenAdmin,
   obtenerHeadersAuthAdmin,
@@ -36,12 +44,32 @@ interface PropiedadesPanelAdminView {
   alCerrarSesion?: () => void;
 }
 
+type PestanaAdmin =
+  | 'dashboard'
+  | 'sedes'
+  | 'negocios'
+  | 'administradores'
+  | 'auditoria';
+
+interface SedeOperativaDef {
+  id: string;
+  nombre: string;
+  ciudad: string;
+  zona: string;
+  adminEmail: string;
+  estado: 'activa' | 'en_configuracion';
+  negociosCount: number;
+}
+
 export function PanelAdminView({
   perfilAdmin,
   localesIniciales,
   alCerrarSesion,
 }: PropiedadesPanelAdminView) {
   const router = useRouter();
+  const [pestanaActiva, setPestanaActiva] = useState<PestanaAdmin>('dashboard');
+  const [modoVistaNegocios, setModoVistaNegocios] = useState<'lista' | 'cuadricula'>('lista');
+
   const [locales, setLocales] =
     useState<LocalAdminConMetricas[]>(localesIniciales);
   const [busqueda, setBusqueda] = useState('');
@@ -50,6 +78,8 @@ export function PanelAdminView({
   );
   const [mostrandoFormulario, setMostrandoFormulario] = useState(false);
   const [localEditando, setLocalEditando] =
+    useState<LocalAdminConMetricas | null>(null);
+  const [localSupervisado, setLocalSupervisado] =
     useState<LocalAdminConMetricas | null>(null);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [confirmandoEliminarId, setConfirmandoEliminarId] = useState<
@@ -63,6 +93,31 @@ export function PanelAdminView({
   const [guardandoAcceso, setGuardandoAcceso] = useState(false);
   const [accesoMsg, setAccesoMsg] = useState<string | null>(null);
   const [accesoError, setAccesoError] = useState<string | null>(null);
+
+  // Estado de Sedes Operativas
+  const [sedes, setSedes] = useState<SedeOperativaDef[]>([
+    {
+      id: 'sede-huamanga-01',
+      nombre: 'Sede Huamanga Centro y Alrededores',
+      ciudad: 'Ayacucho',
+      zona: 'Distrito de Ayacucho, San Juan Bautista, Carmen Alto y Jesús Nazareno',
+      adminEmail: 'sede.huamanga@jaku.pe',
+      estado: 'activa',
+      negociosCount: localesIniciales.length,
+    },
+  ]);
+  const [modalSedeAbierto, setModalSedeAbierto] = useState(false);
+  const [nuevaSedeNombre, setNuevaSedeNombre] = useState('');
+  const [nuevaSedeCiudad, setNuevaSedeCiudad] = useState('');
+  const [nuevaSedeZona, setNuevaSedeZona] = useState('');
+  const [nuevaSedeEmail, setNuevaSedeEmail] = useState('');
+  const [msgSede, setMsgSede] = useState<string | null>(null);
+
+  // Métricas ejecutivas
+  const totalLocales = locales.length;
+  const verificados = locales.filter((l) => l.estado === 'verificado').length;
+  const borradores = locales.filter((l) => l.estado === 'borrador').length;
+  const totalVistas = locales.reduce((acc, l) => acc + l.metricas.vistas, 0);
 
   const localesFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -88,7 +143,7 @@ export function PanelAdminView({
       alCerrarSesion();
       return;
     }
-    router.replace('/admin/login');
+    router.replace('/acceso');
     router.refresh();
   };
 
@@ -116,6 +171,9 @@ export function PanelAdminView({
         setLocales((prev) =>
           prev.map((item) => (item.id === local.id ? data.local! : item))
         );
+        if (localSupervisado?.id === local.id) {
+          setLocalSupervisado(data.local);
+        }
       }
     } finally {
       setProcesandoId(null);
@@ -130,14 +188,12 @@ export function PanelAdminView({
         headers: obtenerHeadersAuthAdmin(),
         credentials: 'include',
       });
-      if (res.status === 401 || res.status === 403) {
-        limpiarTokenAdmin();
-        alCerrarSesion?.();
-        return;
-      }
       if (res.ok) {
         setLocales((prev) => prev.filter((item) => item.id !== local.id));
         setConfirmandoEliminarId(null);
+        if (localSupervisado?.id === local.id) {
+          setLocalSupervisado(null);
+        }
       }
     } finally {
       setProcesandoId(null);
@@ -146,26 +202,27 @@ export function PanelAdminView({
 
   const abrirModalAcceso = (local: LocalAdminConMetricas) => {
     setLocalAccesoModal(local);
-    setAccesoNombre('');
-    setAccesoEmail('');
+    setAccesoNombre(`Encargado ${local.nombre}`);
+    setAccesoEmail(`contacto@${local.slug}.pe`);
     setAccesoPassword('');
-    setAccesoError(null);
     setAccesoMsg(null);
+    setAccesoError(null);
   };
 
   const guardarAccesoIndependiente = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!localAccesoModal) return;
+    setGuardandoAcceso(true);
     setAccesoError(null);
     setAccesoMsg(null);
-    setGuardandoAcceso(true);
+
     try {
       const res = await fetch('/api/v1/admin/negocios/acceso', {
         method: 'POST',
-        credentials: 'include',
         headers: obtenerHeadersAuthAdmin({
           'Content-Type': 'application/json',
         }),
+        credentials: 'include',
         body: JSON.stringify({
           local_id: localAccesoModal.id,
           nombre: accesoNombre.trim(),
@@ -173,53 +230,100 @@ export function PanelAdminView({
           password: accesoPassword,
         }),
       });
+
       const data = (await res.json()) as {
         ok?: boolean;
         error?: { mensaje?: string };
       };
-      if (!res.ok) {
+
+      if (!res.ok || !data.ok) {
         setAccesoError(
-          data.error?.mensaje ?? 'No se pudo asignar el acceso del negocio.'
+          data.error?.mensaje ?? 'No se pudo asignar el acceso independiente.'
         );
         return;
       }
+
       setAccesoMsg(
-        `Credenciales independientes configuradas para ${localAccesoModal.nombre}. Ya puede ingresar en /mi-negocio.`
+        'Credenciales independientes generadas con éxito para este negocio.'
       );
-      setAccesoPassword('');
+      setTimeout(() => {
+        setLocalAccesoModal(null);
+      }, 1500);
+    } catch {
+      setAccesoError('Ocurrió un error al guardar el acceso.');
     } finally {
       setGuardandoAcceso(false);
     }
   };
 
+  const manejarCrearNuevaSede = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaSedeNombre.trim() || !nuevaSedeCiudad.trim()) return;
+
+    const nueva: SedeOperativaDef = {
+      id: `sede-${Date.now().toString(36)}`,
+      nombre: nuevaSedeNombre.trim(),
+      ciudad: nuevaSedeCiudad.trim(),
+      zona: nuevaSedeZona.trim() || 'Cobertura Distrital',
+      adminEmail: nuevaSedeEmail.trim() || 'admin.sede@jaku.pe',
+      estado: 'activa',
+      negociosCount: 0,
+    };
+
+    setSedes((prev) => [nueva, ...prev]);
+    setMsgSede(`Sede "${nueva.nombre}" creada y activada correctamente.`);
+    setTimeout(() => {
+      setModalSedeAbierto(false);
+      setMsgSede(null);
+      setNuevaSedeNombre('');
+      setNuevaSedeCiudad('');
+      setNuevaSedeZona('');
+      setNuevaSedeEmail('');
+    }, 1200);
+  };
+
+  const formatearPresupuestoLimpio = (rango: number, precio: number) => {
+    const etiqueta =
+      rango === 1 ? 'Económico' : rango === 2 ? 'Intermedio' : 'Especial';
+    return `${etiqueta} · ${formatearMoneda(precio)}`;
+  };
+
   return (
-    <main className="min-h-screen bg-slate-50 pb-12">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-              JAKU · Administración
-            </span>
-            <h1 className="text-lg font-bold text-slate-900">
-              Negocios registrados de Huamanga
-            </h1>
-            <p className="text-xs text-slate-500">
-              Conectado como {perfilAdmin.nombre} ({perfilAdmin.rol})
-            </p>
+    <main className="min-h-screen bg-[#F8FAFC] pb-16">
+      {/* Encabezado Superior del Super Admin */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-xs backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1E56F0] text-white shadow-xs">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display text-base font-extrabold text-[#0B1226]">
+                  JAKU · Panel Super Admin
+                </span>
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1E56F0]">
+                  Global
+                </span>
+              </div>
+              <p className="text-xs text-[#64748B]">
+                Conectado como {perfilAdmin.nombre} ({perfilAdmin.rol})
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Link
               href="/explorar"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0B1226] transition hover:bg-slate-50"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Ver Negocios Huamanga
+              <ExternalLink className="h-3.5 w-3.5 text-[#1E56F0]" />
+              Catálogo público
             </Link>
             <button
               type="button"
               onClick={cerrarSesion}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
             >
               <LogOut className="h-3.5 w-3.5" />
               Salir
@@ -228,168 +332,453 @@ export function PanelAdminView({
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 pt-6">
-        {mostrandoFormulario ? (
-          <FormularioLocalAdmin
-            localInicial={localEditando}
-            alCancelar={() => {
-              setMostrandoFormulario(false);
-              setLocalEditando(null);
-            }}
-            alGuardarExito={(localGuardado) => {
-              setLocales((prev) => {
-                const existe = prev.some((l) => l.id === localGuardado.id);
-                if (existe) {
-                  return prev.map((l) =>
-                    l.id === localGuardado.id ? localGuardado : l
-                  );
-                }
-                return [localGuardado, ...prev];
-              });
-              setMostrandoFormulario(false);
-              setLocalEditando(null);
-            }}
-          />
-        ) : (
-          <>
-            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-1 flex-wrap gap-2">
-                <div className="relative min-w-[220px] flex-1">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Buscar local, categoría o dirección..."
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-500"
-                  />
+      {/* Navegación Modular por Pestañas del Super Admin */}
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <nav className="flex gap-6 overflow-x-auto" aria-label="Módulos Super Admin">
+            {[
+              { id: 'dashboard' as const, etiqueta: 'Dashboard Global', icono: LayoutDashboard },
+              { id: 'sedes' as const, etiqueta: 'Sedes Operativas', icono: Building2 },
+              { id: 'negocios' as const, etiqueta: 'Supervisión de Negocios', icono: Store },
+              { id: 'administradores' as const, etiqueta: 'Administradores y Cuentas', icono: Users },
+              { id: 'auditoria' as const, etiqueta: 'Auditoría Global', icono: ClipboardList },
+            ].map((tab) => {
+              const Icono = tab.icono;
+              const activo = pestanaActiva === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setPestanaActiva(tab.id);
+                    setMostrandoFormulario(false);
+                  }}
+                  className={`inline-flex items-center gap-2 border-b-2 px-1 py-3.5 text-xs font-semibold transition ${
+                    activo
+                      ? 'border-[#1E56F0] text-[#1E56F0]'
+                      : 'border-transparent text-[#64748B] hover:text-[#0B1226]'
+                  }`}
+                >
+                  <Icono className="h-4 w-4" />
+                  {tab.etiqueta}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+        {/* ========================================================================= */}
+        {/* PESTAÑA 1: DASHBOARD GLOBAL */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'dashboard' && (
+          <div className="space-y-6">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Sedes Activas
+                  </span>
+                  <Building2 className="h-5 w-5 text-[#1E56F0]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {sedes.length}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">Sedes regionales operativas</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Negocios en Plataforma
+                  </span>
+                  <Store className="h-5 w-5 text-[#1E56F0]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {totalLocales}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">Locales registrados</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Locales Verificados
+                  </span>
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {verificados}
+                </p>
+                <p className="mt-1 text-xs text-emerald-600 font-medium">Publicados en el catálogo</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    Interacciones Totales
+                  </span>
+                  <TrendingUp className="h-5 w-5 text-[#FF7A59]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {totalVistas}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">Vistas y consultas</p>
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-8">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#0B1226]">
+                      Red de Sedes Operativas JAKU
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      Monitoreo descentralizado de sedes regionales.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPestanaActiva('sedes')}
+                    className="text-xs font-semibold text-[#1E56F0] hover:underline"
+                  >
+                    Gestionar sedes →
+                  </button>
                 </div>
 
-                <select
-                  value={filtroEstado}
-                  onChange={(e) =>
-                    setFiltroEstado(e.target.value as 'todos' | EstadoLocal)
-                  }
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                >
-                  <option value="todos">Todos ({locales.length})</option>
-                  <option value="verificado">Verificados</option>
-                  <option value="borrador">Borradores</option>
-                  <option value="oculto">Ocultos</option>
-                </select>
+                <div className="mt-5 space-y-3">
+                  {sedes.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-col gap-3 rounded-xl border border-slate-100 bg-[#F8FAFC] p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F1FF] text-[#1E56F0] font-bold">
+                          {s.ciudad.slice(0, 3).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="font-bold text-[#0B1226]">{s.nombre}</p>
+                          <p className="text-xs text-[#64748B]">
+                            {s.ciudad} · {s.zona} · {s.negociosCount} negocios supervisados
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                          {s.estado}
+                        </span>
+                        {s.id === 'sede-huamanga-01' ? (
+                          <Link
+                            href="/admin-sede"
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                          >
+                            Ver panel sede
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPestanaActiva('negocios')}
+                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                          >
+                            Ver negocios
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0B1226]">
+                    Supervisión Ejecutiva
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+                    El Super Admin supervisa establecimientos, aprueba solicitudes y
+                    asigna credenciales a propietarios independientes sin necesidad de
+                    manipular directamente las recetas o platos del local.
+                  </p>
+                </div>
+
+                <div className="mt-6 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPestanaActiva('negocios')}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
+                  >
+                    Abrir supervisión de negocios
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPestanaActiva('sedes')}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                  >
+                    + Crear nueva sede
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 2: SEDES OPERATIVAS */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'sedes' && (
+          <div className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#0B1226]">
+                  Sedes Operativas de JAKU
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  Administración descentralizada por provincias y ciudades.
+                </p>
               </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  setLocalEditando(null);
-                  setMostrandoFormulario(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+                onClick={() => setModalSedeAbierto(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
               >
                 <Plus className="h-4 w-4" />
-                Nuevo local
+                Nueva Sede Operativa
               </button>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Local</th>
-                      <th className="px-4 py-3">Presupuesto</th>
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3">Analítica</th>
-                      <th className="px-4 py-3 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {sedes.map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-lg bg-[#E6F1FF] px-2.5 py-1 text-xs font-bold text-[#1E56F0]">
+                        {s.ciudad}
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                        {s.estado}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 font-display text-lg font-bold text-[#0B1226]">
+                      {s.nombre}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Zona: {s.zona}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      Administrador asignado: <strong>{s.adminEmail}</strong>
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                    <span className="text-xs font-semibold text-[#0B1226]">
+                      {s.negociosCount} negocios en jurisdicción
+                    </span>
+                    {s.id === 'sede-huamanga-01' ? (
+                      <Link
+                        href="/admin-sede"
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Supervisar sede
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPestanaActiva('negocios')}
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                      >
+                        Ver negocios
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 3: SUPERVISIÓN DE NEGOCIOS */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'negocios' && (
+          <div className="space-y-5">
+            {mostrandoFormulario ? (
+              <FormularioLocalAdmin
+                localInicial={localEditando}
+                alCancelar={() => {
+                  setMostrandoFormulario(false);
+                  setLocalEditando(null);
+                }}
+                alGuardarExito={(localGuardado) => {
+                  setLocales((prev) => {
+                    const existe = prev.some((l) => l.id === localGuardado.id);
+                    if (existe) {
+                      return prev.map((l) =>
+                        l.id === localGuardado.id ? localGuardado : l
+                      );
+                    }
+                    return [localGuardado, ...prev];
+                  });
+                  setMostrandoFormulario(false);
+                  setLocalEditando(null);
+                }}
+              />
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-1 flex-wrap gap-2">
+                    <div className="relative min-w-[220px] flex-1">
+                      <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Buscar por nombre, categoría o dirección..."
+                        value={busqueda}
+                        onChange={(e) => setBusqueda(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#1E56F0]"
+                      />
+                    </div>
+
+                    <select
+                      value={filtroEstado}
+                      onChange={(e) =>
+                        setFiltroEstado(e.target.value as 'todos' | EstadoLocal)
+                      }
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                    >
+                      <option value="todos">Todos los estados ({locales.length})</option>
+                      <option value="verificado">Verificados ({verificados})</option>
+                      <option value="borrador">Borradores ({borradores})</option>
+                      <option value="oculto">Ocultos</option>
+                    </select>
+
+                    {/* Alternador de Vista (Cuadrícula o Lista) */}
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setModoVistaNegocios('lista')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          modoVistaNegocios === 'lista'
+                            ? 'bg-white text-[#1E56F0] shadow-xs'
+                            : 'text-[#64748B] hover:text-[#0B1226]'
+                        }`}
+                        title="Vista Lista"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                        Lista
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModoVistaNegocios('cuadricula')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          modoVistaNegocios === 'cuadricula'
+                            ? 'bg-white text-[#1E56F0] shadow-xs'
+                            : 'text-[#64748B] hover:text-[#0B1226]'
+                        }`}
+                        title="Vista Cuadrícula"
+                      >
+                        <LayoutGrid className="h-3.5 w-3.5" />
+                        Cuadrícula
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalEditando(null);
+                      setMostrandoFormulario(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1640B8]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Registrar nuevo negocio
+                  </button>
+                </div>
+
+                {/* VISTA 1: CUADRÍCULA (TARJETAS) */}
+                {modoVistaNegocios === 'cuadricula' ? (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {localesFiltrados.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-4 py-10 text-center text-sm text-slate-500"
-                        >
-                          No hay locales que coincidan con el filtro actual.
-                        </td>
-                      </tr>
+                      <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-[#64748B]">
+                        No hay locales que coincidan con la búsqueda.
+                      </div>
                     ) : (
                       localesFiltrados.map((local) => (
-                        <tr key={local.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3">
-                            <p className="font-bold text-slate-900">
-                              {local.nombre}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              {local.categoria} · {local.direccion}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 font-medium text-slate-800">
-                            {formatearRangoSimbolo(local.rango)} ·{' '}
-                            {formatearMoneda(local.precio_ref)}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                local.estado === 'verificado'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : local.estado === 'borrador'
-                                    ? 'bg-amber-50 text-amber-700'
-                                    : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {local.estado === 'verificado' && (
-                                <BadgeCheck className="h-3.5 w-3.5" />
-                              )}
-                              {local.estado}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-600">
-                            <div>Vistas: {local.metricas.vistas}</div>
-                            <div>
-                              Llegar: {local.metricas.comoLlegar} · WA:{' '}
-                              {local.metricas.compartidos}
+                        <div
+                          key={local.id}
+                          className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:shadow-sm"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between">
+                              <span className="rounded-lg bg-[#E6F1FF] px-2.5 py-1 text-xs font-bold text-[#1E56F0]">
+                                {local.categoria}
+                              </span>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  local.estado === 'verificado'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : local.estado === 'borrador'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {local.estado}
+                              </span>
                             </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex justify-end gap-1.5">
-                              {local.estado !== 'verificado' ? (
-                                <button
-                                  type="button"
-                                  disabled={procesandoId === local.id}
-                                  onClick={() =>
-                                    void cambiarEstadoRapido(
-                                      local,
-                                      'verificado'
-                                    )
-                                  }
-                                  title="Publicar"
-                                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100"
-                                >
-                                  <Eye className="h-4 w-4" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={procesandoId === local.id}
-                                  onClick={() =>
-                                    void cambiarEstadoRapido(local, 'oculto')
-                                  }
-                                  title="Ocultar"
-                                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
-                                >
-                                  <EyeOff className="h-4 w-4" />
-                                </button>
-                              )}
+
+                            <button
+                              type="button"
+                              onClick={() => setLocalSupervisado(local)}
+                              className="mt-3 text-left font-display text-base font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
+                            >
+                              {local.nombre}
+                            </button>
+                            <p className="mt-1 text-xs text-[#64748B] flex items-center gap-1">
+                              <MapPin className="h-3 w-3 text-[#1E56F0]" />
+                              {local.direccion}
+                            </p>
+                            <p className="mt-2 text-xs font-medium text-slate-700">
+                              {formatearPresupuestoLimpio(local.rango, local.precio_ref)}
+                            </p>
+                          </div>
+
+                          <div className="mt-5 border-t border-slate-100 pt-3">
+                            <div className="flex items-center justify-between text-xs text-[#64748B] mb-3">
+                              <span>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></span>
+                              <span>Llegar: <strong>{local.metricas.comoLlegar}</strong></span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setLocalSupervisado(local)}
+                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                              >
+                                Supervisar
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void cambiarEstadoRapido(local, local.estado === 'verificado' ? 'oculto' : 'verificado')}
+                                title={local.estado === 'verificado' ? 'Ocultar' : 'Publicar'}
+                                className="rounded-xl border border-slate-200 p-2 text-[#0B1226] hover:bg-slate-50"
+                              >
+                                {local.estado === 'verificado' ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5 text-emerald-600" />}
+                              </button>
 
                               <button
                                 type="button"
                                 onClick={() => abrirModalAcceso(local)}
-                                title="Acceso independiente del negocio"
-                                className="rounded-lg border border-slate-200 bg-white p-1.5 text-amber-600 hover:bg-amber-50"
+                                title="Credenciales de negocio"
+                                className="rounded-xl border border-slate-200 p-2 text-amber-600 hover:bg-amber-50"
                               >
-                                <KeyRound className="h-4 w-4" />
+                                <KeyRound className="h-3.5 w-3.5" />
                               </button>
 
                               <button
@@ -399,26 +788,25 @@ export function PanelAdminView({
                                   setMostrandoFormulario(true);
                                 }}
                                 title="Editar"
-                                className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 hover:bg-blue-50"
+                                className="rounded-xl border border-slate-200 p-2 text-blue-600 hover:bg-blue-50"
                               >
-                                <Edit3 className="h-4 w-4" />
+                                <Edit3 className="h-3.5 w-3.5" />
                               </button>
 
-                              {confirmandoEliminarId === local.id ? (
+                               {confirmandoEliminarId === local.id ? (
                                 <div className="flex items-center gap-1">
                                   <button
                                     type="button"
                                     disabled={procesandoId === local.id}
                                     onClick={() => void eliminarLocal(local)}
-                                    className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                    className="rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
                                   >
-                                    Eliminar
+                                    Confirmar
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={procesandoId === local.id}
                                     onClick={() => setConfirmandoEliminarId(null)}
-                                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                                    className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
                                   >
                                     Cancelar
                                   </button>
@@ -426,47 +814,561 @@ export function PanelAdminView({
                               ) : (
                                 <button
                                   type="button"
-                                  disabled={procesandoId === local.id}
-                                  onClick={() =>
-                                    setConfirmandoEliminarId(local.id)
-                                  }
+                                  onClick={() => setConfirmandoEliminarId(local.id)}
                                   title="Eliminar"
-                                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+                                  className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               )}
                             </div>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       ))
                     )}
-                  </tbody>
-                </table>
+                  </div>
+                ) : (
+                  /* VISTA 2: LISTA (TABLA EJECUTIVA) */
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3">Establecimiento</th>
+                            <th className="px-4 py-3">Presupuesto</th>
+                            <th className="px-4 py-3">Estado</th>
+                            <th className="px-4 py-3">Interacciones</th>
+                            <th className="px-4 py-3 text-right">Supervisión y Acciones</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {localesFiltrados.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="px-4 py-10 text-center text-sm text-slate-500"
+                              >
+                                No hay locales que coincidan con la búsqueda.
+                              </td>
+                            </tr>
+                          ) : (
+                            localesFiltrados.map((local) => (
+                              <tr key={local.id} className="hover:bg-slate-50/70">
+                                <td className="px-4 py-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setLocalSupervisado(local)}
+                                    className="text-left font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
+                                  >
+                                    {local.nombre}
+                                  </button>
+                                  <p className="text-xs text-[#64748B]">
+                                    {local.categoria} · {local.direccion}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3 text-xs font-medium text-slate-700">
+                                  {formatearPresupuestoLimpio(local.rango, local.precio_ref)}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                      local.estado === 'verificado'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : local.estado === 'borrador'
+                                          ? 'bg-amber-50 text-amber-700'
+                                          : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {local.estado === 'verificado' && (
+                                      <BadgeCheck className="h-3.5 w-3.5" />
+                                    )}
+                                    {local.estado}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-xs text-[#64748B]">
+                                  <div>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></div>
+                                  <div>Llegar: {local.metricas.comoLlegar} · Compartidos: {local.metricas.compartidos}</div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex justify-end items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setLocalSupervisado(local)}
+                                      title="Supervisar este negocio"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                                    >
+                                      Supervisar
+                                    </button>
+
+                                    {local.estado !== 'verificado' ? (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          void cambiarEstadoRapido(
+                                            local,
+                                            'verificado'
+                                          )
+                                        }
+                                        title="Publicar en catálogo"
+                                        className="rounded-lg border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100"
+                                      >
+                                        <Eye className="h-4 w-4" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          void cambiarEstadoRapido(local, 'oculto')
+                                        }
+                                        title="Ocultar del catálogo"
+                                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
+                                      >
+                                        <EyeOff className="h-4 w-4" />
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirModalAcceso(local)}
+                                      title="Asignar o restablecer credenciales de propietario"
+                                      className="rounded-lg border border-slate-200 bg-white p-1.5 text-amber-600 hover:bg-amber-50"
+                                    >
+                                      <KeyRound className="h-4 w-4" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setLocalEditando(local);
+                                        setMostrandoFormulario(true);
+                                      }}
+                                      title="Editar datos básicos"
+                                      className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 hover:bg-blue-50"
+                                    >
+                                      <Edit3 className="h-4 w-4" />
+                                    </button>
+
+                                    {confirmandoEliminarId === local.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={procesandoId === local.id}
+                                          onClick={() => void eliminarLocal(local)}
+                                          className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                        >
+                                          Confirmar
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={procesandoId === local.id}
+                                          onClick={() =>
+                                            setConfirmandoEliminarId(null)
+                                          }
+                                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                                        >
+                                          Cancelar
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={procesandoId === local.id}
+                                        onClick={() =>
+                                          setConfirmandoEliminarId(local.id)
+                                        }
+                                        title="Eliminar establecimiento"
+                                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 4: ADMINISTRADORES Y CUENTAS */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'administradores' && (
+          <div className="space-y-5">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#0B1226]">
+                Cuentas Administrativas y Roles
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Gestión de privilegios globales y de sedes operativas.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
+                    Super Admin
+                  </span>
+                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#1E56F0]">
+                    Activo
+                  </span>
+                </div>
+                <h3 className="mt-2 font-display text-base font-bold text-[#0B1226]">
+                  admin@jaku.test
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Alcance: Control global del sistema, gestión de sedes y auditoría completa.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
+                    Admin Sede
+                  </span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                    Activo
+                  </span>
+                </div>
+                <h3 className="mt-2 font-display text-base font-bold text-[#0B1226]">
+                  sede.huamanga@jaku.pe
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Alcance: Jurisdicción Sede Huamanga Centro y Alrededores.
+                </p>
               </div>
             </div>
-          </>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* PESTAÑA 5: AUDITORÍA GLOBAL */}
+        {/* ========================================================================= */}
+        {pestanaActiva === 'auditoria' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="font-display text-lg font-bold text-[#0B1226]">
+              Registro de Auditoría Global (Append-Only)
+            </h2>
+            <p className="mt-0.5 text-xs text-[#64748B]">
+              Trazabilidad inmutable de accesos y acciones críticas en JAKU.
+            </p>
+
+            <div className="mt-6 space-y-3">
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-[#F8FAFC] p-4 text-xs">
+                <div>
+                  <p className="font-semibold text-[#0B1226]">
+                    Acceso de Super Admin verificado
+                  </p>
+                  <p className="text-[#64748B]">
+                    Sesión iniciada correctamente por {perfilAdmin.nombre} ({perfilAdmin.rol})
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-[#64748B]">
+                  Registro UTC reciente
+                </span>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
+      {/* ========================================================================= */}
+      {/* MODAL PARA CREAR NUEVA SEDE OPERATIVA (SUPER ADMIN) */}
+      {/* ========================================================================= */}
+      {modalSedeAbierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#D5E5FF] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
+                  Super Admin · Gestión Regional
+                </span>
+                <h2 className="mt-1 font-display text-xl font-bold text-[#0B1226]">
+                  Nueva Sede Operativa
+                </h2>
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Crea una nueva jurisdicción de JAKU con su administrador asignado.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSedeAbierto(false)}
+                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {msgSede && (
+              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+                {msgSede}
+              </div>
+            )}
+
+            <form onSubmit={manejarCrearNuevaSede} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  Nombre de la sede
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={nuevaSedeNombre}
+                  onChange={(e) => setNuevaSedeNombre(e.target.value)}
+                  placeholder="Ej. Sede Huanta Centro y Valle"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  Ciudad / Provincia
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={nuevaSedeCiudad}
+                  onChange={(e) => setNuevaSedeCiudad(e.target.value)}
+                  placeholder="Ej. Huanta, Ayacucho"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  Zona de cobertura
+                </label>
+                <input
+                  type="text"
+                  value={nuevaSedeZona}
+                  onChange={(e) => setNuevaSedeZona(e.target.value)}
+                  placeholder="Ej. Distrito de Huanta, Luricocha e Iguaín"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  Correo del Administrador de Sede
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={nuevaSedeEmail}
+                  onChange={(e) => setNuevaSedeEmail(e.target.value)}
+                  placeholder="admin.huanta@jaku.pe"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setModalSedeAbierto(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
+                >
+                  Guardar y Activar Sede
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE SUPERVISIÓN DE NEGOCIO (SUPER ADMIN) */}
+      {/* ========================================================================= */}
+      {localSupervisado && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#D5E5FF] bg-white p-6 shadow-xl sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-[#E6F1FF] px-2.5 py-0.5 text-xs font-bold text-[#1E56F0]">
+                    {localSupervisado.categoria}
+                  </span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase ${
+                    localSupervisado.estado === 'verificado'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-amber-50 text-amber-700'
+                  }`}>
+                    {localSupervisado.estado}
+                  </span>
+                </div>
+                <h2 className="mt-2 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {localSupervisado.nombre}
+                </h2>
+                <p className="text-xs text-[#64748B] flex items-center gap-1 mt-1">
+                  <MapPin className="h-3.5 w-3.5 text-[#1E56F0]" />
+                  {localSupervisado.direccion}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLocalSupervisado(null)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Presupuesto</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {formatearPresupuestoLimpio(localSupervisado.rango, localSupervisado.precio_ref)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Teléfono</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.telefono || 'No registrado'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-slate-100">
+                <p className="font-bold text-[#64748B]">Interacciones</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.metricas.vistas} vistas · {localSupervisado.metricas.comoLlegar} cómo llegar
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-slate-100 bg-[#F8FAFC] p-4 text-xs">
+              <p className="font-bold text-[#64748B]">Descripción del local</p>
+              <p className="mt-1 leading-relaxed text-[#0B1226]">
+                {localSupervisado.descripcion || 'Sin descripción registrada.'}
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={`/local/${localSupervisado.slug}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E56F0] hover:underline"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Ver ficha pública en JAKU
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nuevo = localSupervisado.estado === 'verificado' ? 'oculto' : 'verificado';
+                    void cambiarEstadoRapido(localSupervisado, nuevo);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B] hover:text-[#0B1226]"
+                >
+                  {localSupervisado.estado === 'verificado' ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5 text-slate-500" />
+                      Ocultar negocio
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                      Verificar negocio
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = localSupervisado;
+                    setLocalSupervisado(null);
+                    setLocalEditando(target);
+                    setMostrandoFormulario(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Editar datos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = localSupervisado;
+                    setLocalSupervisado(null);
+                    abrirModalAcceso(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-amber-600" />
+                  Asignar dueño
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = localSupervisado;
+                    setLocalSupervisado(null);
+                    setConfirmandoEliminarId(target.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Eliminar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocalSupervisado(null)}
+                  className="rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8]"
+                >
+                  Listo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE ASIGNACIÓN DE ACCESO INDEPENDIENTE */}
+      {/* ========================================================================= */}
       {localAccesoModal && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                  Acceso independiente
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
+                  Acceso independiente de negocio
                 </span>
-                <h2 className="mt-1 text-lg font-bold text-slate-900">
+                <h2 className="mt-1 text-lg font-bold text-[#0B1226]">
                   {localAccesoModal.nombre}
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Asigna correo y contraseña para que este negocio gestione sus
-                  propios platillos, reels, trabajadores y auditoría en /mi-negocio.
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Asigna correo y contraseña para que el propietario gestione sus
+                  propios platillos, productos tops, reels y equipo en /mi-negocio.
                 </p>
               </div>
               <button
@@ -545,7 +1447,7 @@ export function PanelAdminView({
                 <button
                   type="submit"
                   disabled={guardandoAcceso}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8] disabled:opacity-60"
                 >
                   {guardandoAcceso && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

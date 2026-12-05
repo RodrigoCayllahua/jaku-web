@@ -17,9 +17,7 @@ export default async function PaginaAcceso({
       ? 'registro'
       : modoRaw === 'recuperar'
         ? 'recuperar'
-        : modoRaw === 'negocio'
-          ? 'negocio'
-          : 'login';
+        : 'login';
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">

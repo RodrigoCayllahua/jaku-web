@@ -11,7 +11,8 @@ export type RolUsuario =
   | 'propietario'
   | 'trabajador'
   | 'admin'
-  | 'superadmin';
+  | 'superadmin'
+  | 'admin_sede';
 
 export type EstadoCuenta = 'activo' | 'suspendido';
 
