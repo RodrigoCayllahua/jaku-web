@@ -9,43 +9,45 @@ import {
 
 export async function POST(request: NextRequest) {
   const esHttps = esPeticionHttps(request.headers, request.nextUrl.protocol);
-
-  if (!tieneSupabasePublico()) {
-    const res = NextResponse.json({ ok: true }, { status: 200 });
-    res.cookies.set(
-      COOKIE_DEMO_ADMIN,
-      '',
-      opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
-    );
-    return res;
-  }
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
   const cookiesParaEscribir: Array<{
     name: string;
     value: string;
     options?: Record<string, unknown>;
   }> = [];
 
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach((c) => cookiesParaEscribir.push(c));
-      },
-    },
-  });
+  if (tieneSupabasePublico()) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-  await supabase.auth.signOut();
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach((c) => cookiesParaEscribir.push(c));
+        },
+      },
+    });
+
+    await supabase.auth.signOut();
+  }
 
   const response = NextResponse.json({ ok: true }, { status: 200 });
   cookiesParaEscribir.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, opcionesCookieIframe(esHttps, options));
   });
+
+  response.cookies.set(
+    COOKIE_DEMO_ADMIN,
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
+  response.cookies.set(
+    'jaku_token',
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
 
   return response;
 }

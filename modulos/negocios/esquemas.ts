@@ -116,33 +116,62 @@ export const esquemaReelLocal = z.object({
 
 export const esquemaActualizarReelLocal = esquemaReelLocal.partial();
 
-export const esquemaTrabajadorLocal = z.object({
-  nombre: z
+export const esquemaTrabajadorLocal = z
+  .object({
+    nombre: z
+      .string()
+      .trim()
+      .min(2, 'El nombre debe tener al menos 2 caracteres.')
+      .max(80),
+    dni: z
+      .string()
+      .trim()
+      .regex(/^\d{8}$/, 'El DNI debe tener exactamente 8 dígitos numéricos.')
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    email: z
+      .string()
+      .trim()
+      .email('Ingresa un correo electrónico válido.')
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    cargo: z
+      .string()
+      .trim()
+      .min(2, 'Indica el cargo (ej. Cocinero, Cajero, Marketing).')
+      .max(60),
+    rol_negocio: z.enum(['gerente', 'editor_catalogo', 'operador']),
+    password: z
+      .string()
+      .min(8, 'La contraseña debe tener al menos 8 caracteres.')
+      .max(72)
+      .optional(),
+    activo: z.boolean().default(true),
+  })
+  .refine((d) => Boolean(d.dni || d.email), {
+    message: 'Ingresa el DNI de 8 dígitos o un correo electrónico válido.',
+    path: ['dni'],
+  });
+
+export const esquemaActualizarTrabajadorLocal = z.object({
+  nombre: z.string().trim().min(2, 'Mínimo 2 caracteres.').max(80).optional(),
+  dni: z
     .string()
     .trim()
-    .min(2, 'El nombre debe tener al menos 2 caracteres.')
-    .max(80),
-  email: z.string().trim().email('Ingresa un correo electrónico válido.'),
-  cargo: z
-    .string()
-    .trim()
-    .min(2, 'Indica el cargo (ej. Cocinero, Cajero, Marketing).')
-    .max(60),
-  rol_negocio: z.enum(['gerente', 'editor_catalogo', 'operador']),
+    .regex(/^\d{8}$/, 'El DNI debe tener exactamente 8 dígitos numéricos.')
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  email: z.string().trim().email('Ingresa un correo electrónico válido.').optional(),
+  cargo: z.string().trim().min(2, 'Mínimo 2 caracteres.').max(60).optional(),
+  rol_negocio: z.enum(['gerente', 'editor_catalogo', 'operador']).optional(),
+  activo: z.boolean().optional(),
   password: z
     .string()
     .min(8, 'La contraseña debe tener al menos 8 caracteres.')
     .max(72)
-    .optional(),
-  activo: z.boolean().default(true),
-});
-
-export const esquemaActualizarTrabajadorLocal = z.object({
-  nombre: z.string().trim().min(2).max(80).optional(),
-  cargo: z.string().trim().min(2).max(60).optional(),
-  rol_negocio: z.enum(['gerente', 'editor_catalogo', 'operador']).optional(),
-  activo: z.boolean().optional(),
-  password: z.string().min(8).max(72).optional(),
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 });
 
 export const esquemaActualizarNegocioPropio = z.object({

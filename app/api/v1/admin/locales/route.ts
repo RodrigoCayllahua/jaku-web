@@ -9,7 +9,7 @@ import {
 } from '@/modulos/admin/servicio';
 
 export async function GET() {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }
@@ -27,7 +27,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }

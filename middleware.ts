@@ -20,7 +20,8 @@ function crearRespuestaErrorJson(
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
 
-  const esRutaPaginaAdmin = pathname.startsWith('/admin');
+  const esRutaPaginaAdmin =
+    pathname === '/admin' || pathname.startsWith('/admin/');
   const esRutaApiAdmin = pathname.startsWith('/api/v1/admin');
   const esLoginAdmin = pathname === '/admin/login';
   const esApiAuthAdmin =
@@ -143,13 +144,36 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  const { data: perfilAdmin, error: perfilError } = await supabase
-    .from('perfil_admin')
-    .select('id, rol')
-    .eq('id', user.id)
-    .maybeSingle();
+  const appMeta = (user.app_metadata ?? {}) as Record<string, unknown>;
+  if (appMeta.estado === 'suspendido') {
+    if (esRutaApiAdmin) {
+      return crearRespuestaErrorJson(
+        'CUENTA_SUSPENDIDA',
+        'Tu cuenta administrativa se encuentra suspendida.',
+        403
+      );
+    }
+    const loginUrl = new URL('/admin/login', request.url);
+    loginUrl.searchParams.set('error', 'sin_permiso');
+    return NextResponse.redirect(loginUrl);
+  }
 
-  const esAdminValido = !perfilError && perfilAdmin !== null;
+  const rolAppMeta = typeof appMeta.rol === 'string' ? appMeta.rol : null;
+  const esRolAdminEnMeta =
+    rolAppMeta === 'superadmin' ||
+    rolAppMeta === 'admin' ||
+    rolAppMeta === 'admin_sede';
+
+  let esAdminValido = esRolAdminEnMeta;
+  if (!esAdminValido) {
+    const { data: perfilAdmin, error: perfilError } = await supabase
+      .from('perfil_admin')
+      .select('id, rol')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    esAdminValido = !perfilError && perfilAdmin !== null;
+  }
 
   if (!esAdminValido && !bearerToken) {
     if (esLoginAdmin) {

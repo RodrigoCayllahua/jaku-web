@@ -6,7 +6,7 @@ import {
 } from '@/modulos/admin/servicio';
 
 export async function POST(request: NextRequest) {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }

@@ -16,8 +16,22 @@ export async function crearClienteSupabaseServidor(): Promise<SupabaseClient> {
     );
   }
 
-  const cookieStore = await cookies();
-  const headerStore = await headers();
+  let cookieStore: ReturnType<typeof cookies> extends Promise<infer T> ? T : never;
+  let headerStore: ReturnType<typeof headers> extends Promise<infer T> ? T : never;
+  try {
+    cookieStore = await cookies();
+    headerStore = await headers();
+  } catch {
+    // Fallback vacíos durante pre-renderizado estático
+    cookieStore = {
+      getAll: () => [],
+      get: () => undefined,
+      set: () => {},
+    } as unknown as typeof cookieStore;
+    headerStore = {
+      get: () => null,
+    } as unknown as typeof headerStore;
+  }
   const esHttps = esPeticionHttps(headerStore);
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {

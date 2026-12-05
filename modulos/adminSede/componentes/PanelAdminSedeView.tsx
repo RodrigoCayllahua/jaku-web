@@ -27,6 +27,10 @@ import {
 } from 'lucide-react';
 import type { EstadoLocal, PerfilAdmin } from '@/compartido/tipos';
 import { formatearMoneda } from '@/compartido/utilidades/formato';
+import {
+  limpiarTokenAdmin,
+  obtenerHeadersAuthAdmin,
+} from '@/modulos/admin/clienteAuth';
 import { FormularioLocalAdmin } from '@/modulos/admin/componentes/FormularioLocalAdmin';
 import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
 import type { SedeInfo } from '@/modulos/adminSede/servicio';
@@ -64,6 +68,7 @@ export function PanelAdminSedeView({
   const [mostrandoFormulario, setMostrandoFormulario] = useState(false);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [confirmandoEliminarId, setConfirmandoEliminarId] = useState<string | null>(null);
+  const [errorAccion, setErrorAccion] = useState<string | null>(null);
 
   const localesFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -80,12 +85,14 @@ export function PanelAdminSedeView({
   }, [locales, busqueda, filtroEstado]);
 
   const manejarCerrarSesion = async () => {
+    limpiarTokenAdmin();
     try {
-      await fetch('/api/v1/cuenta/logout', { method: 'POST' });
+      await fetch('/api/v1/cuenta/logout', { method: 'POST', credentials: 'include' });
     } catch {
       // Ignorar error de red
     }
     router.replace('/acceso');
+    router.refresh();
   };
 
   const cambiarEstadoRapido = async (
@@ -93,15 +100,23 @@ export function PanelAdminSedeView({
     nuevoEstado: EstadoLocal
   ) => {
     setProcesandoId(local.id);
+    setErrorAccion(null);
     try {
       const res = await fetch(`/api/v1/admin/locales/${local.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
         credentials: 'include',
         body: JSON.stringify({ estado: nuevoEstado }),
       });
-      const data = (await res.json()) as { local?: LocalAdminConMetricas };
-      if (res.ok && data.local) {
+      const data = (await res.json()) as {
+        local?: LocalAdminConMetricas;
+        error?: { mensaje?: string };
+      };
+      if (!res.ok) {
+        setErrorAccion(data.error?.mensaje ?? 'No se pudo actualizar el estado del negocio.');
+        return;
+      }
+      if (data.local) {
         setLocales((prev) =>
           prev.map((item) => (item.id === local.id ? data.local! : item))
         );
@@ -109,6 +124,8 @@ export function PanelAdminSedeView({
           setLocalSupervisado(data.local);
         }
       }
+    } catch {
+      setErrorAccion('Error de conexión al actualizar el negocio.');
     } finally {
       setProcesandoId(null);
     }
@@ -116,18 +133,25 @@ export function PanelAdminSedeView({
 
   const eliminarLocal = async (local: LocalAdminConMetricas) => {
     setProcesandoId(local.id);
+    setErrorAccion(null);
     try {
       const res = await fetch(`/api/v1/admin/locales/${local.id}`, {
         method: 'DELETE',
+        headers: obtenerHeadersAuthAdmin(),
         credentials: 'include',
       });
-      if (res.ok) {
-        setLocales((prev) => prev.filter((item) => item.id !== local.id));
-        setConfirmandoEliminarId(null);
-        if (localSupervisado?.id === local.id) {
-          setLocalSupervisado(null);
-        }
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: { mensaje?: string } };
+        setErrorAccion(data.error?.mensaje ?? 'No se pudo eliminar el negocio.');
+        return;
       }
+      setLocales((prev) => prev.filter((item) => item.id !== local.id));
+      setConfirmandoEliminarId(null);
+      if (localSupervisado?.id === local.id) {
+        setLocalSupervisado(null);
+      }
+    } catch {
+      setErrorAccion('Error de conexión al eliminar el negocio.');
     } finally {
       setProcesandoId(null);
     }
@@ -217,6 +241,18 @@ export function PanelAdminSedeView({
       </div>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        {errorAccion && (
+          <div className="mb-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+            <span>{errorAccion}</span>
+            <button
+              type="button"
+              onClick={() => setErrorAccion(null)}
+              className="rounded-lg p-1 text-rose-600 hover:bg-rose-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {/* ========================================================================= */}
         {/* PESTAÑA 1: DASHBOARD SEDE */}
         {/* ========================================================================= */}

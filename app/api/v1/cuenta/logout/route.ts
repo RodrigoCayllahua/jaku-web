@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import {
+  COOKIE_DEMO_ADMIN,
   esPeticionHttps,
   opcionesCookieIframe,
   tieneSupabasePublico,
@@ -26,5 +27,18 @@ export async function POST(request: NextRequest) {
   cookiesParaEscribir.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, opcionesCookieIframe(esHttps, options));
   });
+
+  // Limpiar siempre cookies auxiliares para evitar sesiones residuales entre roles
+  response.cookies.set(
+    'jaku_token',
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
+  response.cookies.set(
+    COOKIE_DEMO_ADMIN,
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
+
   return response;
 }

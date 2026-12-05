@@ -104,15 +104,19 @@ export function FiltrosExplorar({
         </div>
       </div>
 
-      <div className="relative">
+      <div className="relative" suppressHydrationWarning>
         <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#64748B]" />
         <input
           type="search"
+          name="q"
+          autoComplete="off"
+          spellCheck={false}
           aria-label="Buscar negocio, comida o actividad"
           placeholder="Buscar negocio, comida o actividad (ej. ceviche, café, mirador)..."
           value={busquedaTexto}
           onChange={(e) => alCambiarBusqueda(e.target.value)}
           className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm text-[#0B1226] outline-none transition focus:border-[#1E56F0] focus:bg-white focus:ring-2 focus:ring-[#E6F1FF]"
+          suppressHydrationWarning
         />
       </div>
 

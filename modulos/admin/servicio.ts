@@ -63,10 +63,13 @@ interface FilaAdminLocal {
   evento?: Array<{ tipo: 'vista' | 'como_llegar' | 'compartir' }>;
 }
 
-export async function verificarAdminAutenticado(): Promise<
+export async function verificarAdminAutenticado(opciones?: {
+  permitirAdminSede?: boolean;
+}): Promise<
   | { ok: true; perfil: PerfilAdmin }
   | { ok: false; status: 401 | 403; codigo: string; mensaje: string }
 > {
+  const permitirAdminSede = Boolean(opciones?.permitirAdminSede);
   const headerStore = await headers();
   const authHeader = headerStore.get('authorization') ?? '';
   const bearerToken = authHeader.startsWith('Bearer ')
@@ -76,36 +79,37 @@ export async function verificarAdminAutenticado(): Promise<
   const cookieStore = await cookies();
   const jakuToken = cookieStore.get('jaku_token')?.value;
 
-  if (
-    cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1' ||
-    bearerToken === 'demo-admin-token' ||
-    jakuToken === 'demo-admin-token'
-  ) {
-    return {
-      ok: true,
-      perfil: {
-        id: 'demo-admin',
-        nombre: 'Administrador JAKU',
-        rol: 'superadmin',
-      },
-    };
-  }
-
-  if (
-    bearerToken === 'jaku-admin-sede-token' ||
-    jakuToken === 'jaku-admin-sede-token'
-  ) {
-    return {
-      ok: true,
-      perfil: {
-        id: 'demo-admin-sede',
-        nombre: 'Administrador Sede Huamanga',
-        rol: 'admin_sede',
-      },
-    };
-  }
-
   if (!tieneSupabasePublico()) {
+    if (
+      cookieStore.get(COOKIE_DEMO_ADMIN)?.value === '1' ||
+      bearerToken === 'demo-admin-token' ||
+      jakuToken === 'demo-admin-token'
+    ) {
+      return {
+        ok: true,
+        perfil: {
+          id: 'demo-admin',
+          nombre: 'Administrador General JAKU',
+          rol: 'superadmin',
+        },
+      };
+    }
+
+    if (
+      permitirAdminSede &&
+      (bearerToken === 'jaku-admin-sede-token' ||
+        jakuToken === 'jaku-admin-sede-token')
+    ) {
+      return {
+        ok: true,
+        perfil: {
+          id: 'demo-admin-sede',
+          nombre: 'Administrador Sede Huamanga',
+          rol: 'admin_sede',
+        },
+      };
+    }
+
     return {
       ok: false,
       status: 401,
@@ -142,6 +146,38 @@ export async function verificarAdminAutenticado(): Promise<
       status: 401,
       codigo: 'NO_AUTENTICADO',
       mensaje: 'Debes iniciar sesión como administrador.',
+    };
+  }
+
+  const appMeta = (user.app_metadata ?? {}) as Record<string, unknown>;
+  const userMeta = (user.user_metadata ?? {}) as Record<string, unknown>;
+
+  if (appMeta.estado === 'suspendido') {
+    return {
+      ok: false,
+      status: 403,
+      codigo: 'CUENTA_SUSPENDIDA',
+      mensaje: 'Tu cuenta administrativa se encuentra suspendida.',
+    };
+  }
+
+  const rolAppMeta = typeof appMeta.rol === 'string' ? appMeta.rol : null;
+  if (
+    rolAppMeta === 'superadmin' ||
+    rolAppMeta === 'admin' ||
+    (permitirAdminSede && rolAppMeta === 'admin_sede')
+  ) {
+    const nombreMeta =
+      typeof userMeta.nombre === 'string' && userMeta.nombre.trim() !== ''
+        ? userMeta.nombre.trim()
+        : (user.email ?? 'Administrador JAKU');
+    return {
+      ok: true,
+      perfil: {
+        id: user.id,
+        nombre: nombreMeta,
+        rol: rolAppMeta,
+      },
     };
   }
 

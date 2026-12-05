@@ -9,7 +9,10 @@ import {
   BUCKET_FOTOS_LOCALES,
   MAX_TAMANO_FOTO_BYTES,
 } from '@/compartido/constantes/huamanga';
-import { tieneSupabaseAdmin } from '@/compartido/supabase/config';
+import {
+  tieneSupabaseAdmin,
+  tieneSupabasePublico,
+} from '@/compartido/supabase/config';
 import type {
   AccionAuditoriaLocal,
   AuditoriaLocal,
@@ -54,7 +57,7 @@ export async function verificarAccesoNegocio(): Promise<
 > {
   const { user, bearerToken } = await obtenerUsuarioAuthDesdeRequest();
   if (!user) {
-    if (bearerToken && bearerToken.startsWith('jaku-negocio-')) {
+    if (!tieneSupabasePublico() && bearerToken && bearerToken.startsWith('jaku-negocio-')) {
       const match = bearerToken
         .replace('jaku-negocio-', '')
         .replace('-token', '') as RolNegocio;
@@ -765,8 +768,17 @@ async function crearOVincularCuentaSupabaseNegocio(params: {
   let userId: string;
 
   if (existente) {
-    // Seguridad: no permitir desvincular cuentas de admin global ni de OTRO negocio sin permiso explícito
+    // Seguridad: no permitir desvincular cuentas administrativas ni de otro negocio
     const appMeta = (existente.app_metadata ?? {}) as Record<string, unknown>;
+    if (
+      appMeta.rol === 'superadmin' ||
+      appMeta.rol === 'admin' ||
+      appMeta.rol === 'admin_sede'
+    ) {
+      throw new Error(
+        'Ese correo pertenece a una cuenta administrativa de JAKU y no puede usarse como personal de negocio.'
+      );
+    }
     if (
       typeof appMeta.local_id === 'string' &&
       appMeta.local_id !== params.localId
@@ -849,10 +861,21 @@ export async function crearTrabajadorLocal(
   ctx: ContextoNegocioAutenticado,
   datos: EntradaTrabajadorLocal
 ): Promise<TrabajadorLocal> {
-  const emailLower = datos.email.toLowerCase();
+  const dniLimpio = datos.dni?.trim() || null;
+  const emailCrudo =
+    datos.email?.trim() || (dniLimpio ? `${dniLimpio}@jaku.com` : '');
+  const emailLower = emailCrudo.toLowerCase();
+
+  if (!emailLower) {
+    throw new Error('Debes indicar el DNI de 8 dígitos o el correo electrónico.');
+  }
+
   const actuales = await listarTrabajadoresLocal(ctx.localId);
   if (actuales.some((t) => t.email.toLowerCase() === emailLower)) {
     throw new Error('Ya existe un trabajador con ese correo en tu negocio.');
+  }
+  if (dniLimpio && actuales.some((t) => t.dni === dniLimpio)) {
+    throw new Error('Ya existe un trabajador registrado con ese DNI en tu negocio.');
   }
 
   const usuarioId = await crearOVincularCuentaSupabaseNegocio({
@@ -870,6 +893,7 @@ export async function crearTrabajadorLocal(
     local_id: ctx.localId,
     usuario_id: usuarioId,
     nombre: datos.nombre,
+    dni: dniLimpio,
     email: emailLower,
     cargo: datos.cargo,
     rol_negocio: datos.rol_negocio,
@@ -897,9 +921,10 @@ export async function crearTrabajadorLocal(
     modulo: 'trabajadores',
     accion: 'crear',
     entidadId: nuevo.id,
-    detalle: `Registró al trabajador "${nuevo.nombre}" (${nuevo.cargo} · ${nuevo.rol_negocio})`,
+    detalle: `Registró al trabajador "${nuevo.nombre}" (${dniLimpio ? `DNI ${dniLimpio} · ` : ''}${nuevo.email} · ${nuevo.cargo})`,
     datosNuevos: {
       nombre: nuevo.nombre,
+      dni: nuevo.dni,
       email: nuevo.email,
       cargo: nuevo.cargo,
       rol_negocio: nuevo.rol_negocio,
@@ -922,9 +947,28 @@ export async function actualizarTrabajadorLocal(
     throw new Error('No puedes degradar ni desactivar al propietario principal desde aquí.');
   }
 
+  const nuevoEmail = datos.email ? datos.email.trim().toLowerCase() : previo.email;
+  const emailCambio = nuevoEmail !== previo.email.toLowerCase();
+  const nuevoDni = datos.dni !== undefined ? datos.dni : (previo.dni ?? null);
+
+  if (
+    emailCambio &&
+    actuales.some((t) => t.id !== trabajadorId && t.email.toLowerCase() === nuevoEmail)
+  ) {
+    throw new Error('Otro trabajador de este negocio ya usa ese correo.');
+  }
+  if (
+    nuevoDni &&
+    actuales.some((t) => t.id !== trabajadorId && t.dni === nuevoDni)
+  ) {
+    throw new Error('Otro trabajador de este negocio ya tiene ese DNI.');
+  }
+
   const actualizado: TrabajadorLocal = {
     ...previo,
     nombre: datos.nombre ?? previo.nombre,
+    dni: nuevoDni,
+    email: nuevoEmail,
     cargo: datos.cargo ?? previo.cargo,
     rol_negocio: datos.rol_negocio ?? previo.rol_negocio,
     activo: datos.activo !== undefined ? datos.activo : previo.activo,
@@ -933,17 +977,46 @@ export async function actualizarTrabajadorLocal(
 
   if (tieneSupabaseAdmin() && previo.usuario_id) {
     const admin = crearClienteSupabaseAdmin();
+    if (emailCambio) {
+      const { data: usersPage } = await admin.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      const duplicado = (usersPage?.users ?? []).find(
+        (u) =>
+          u.id !== previo.usuario_id &&
+          (u.email ?? '').toLowerCase() === nuevoEmail
+      );
+      if (duplicado) {
+        throw new Error(
+          'Ese correo electrónico ya está registrado en otra cuenta de JAKU.'
+        );
+      }
+    }
+
     const { data: usr } = await admin.auth.admin.getUserById(previo.usuario_id);
     if (usr?.user) {
       const appMeta = (usr.user.app_metadata ?? {}) as Record<string, unknown>;
-      await admin.auth.admin.updateUserById(previo.usuario_id, {
-        ...(datos.password ? { password: datos.password } : {}),
-        app_metadata: {
-          ...appMeta,
-          negocio_rol: actualizado.rol_negocio,
-          estado: actualizado.activo ? 'activo' : 'suspendido',
-        },
-      });
+      const userMeta = (usr.user.user_metadata ?? {}) as Record<string, unknown>;
+      const { error: updErr } = await admin.auth.admin.updateUserById(
+        previo.usuario_id,
+        {
+          ...(emailCambio ? { email: nuevoEmail, email_confirm: true } : {}),
+          ...(datos.password ? { password: datos.password } : {}),
+          user_metadata: {
+            ...userMeta,
+            nombre: actualizado.nombre,
+          },
+          app_metadata: {
+            ...appMeta,
+            negocio_rol: actualizado.rol_negocio,
+            estado: actualizado.activo ? 'activo' : 'suspendido',
+          },
+        }
+      );
+      if (updErr) {
+        throw new Error(`No se pudo actualizar la cuenta de acceso: ${updErr.message}`);
+      }
     }
   }
 
@@ -953,6 +1026,8 @@ export async function actualizarTrabajadorLocal(
       .from('trabajador_local')
       .update({
         nombre: actualizado.nombre,
+        dni: actualizado.dni,
+        email: actualizado.email,
         cargo: actualizado.cargo,
         rol_negocio: actualizado.rol_negocio,
         activo: actualizado.activo,
@@ -976,9 +1051,21 @@ export async function actualizarTrabajadorLocal(
     modulo: 'trabajadores',
     accion: 'actualizar',
     entidadId: trabajadorId,
-    detalle: `Actualizó trabajador "${actualizado.nombre}" (${actualizado.cargo} · ${actualizado.activo ? 'activo' : 'suspendido'})`,
-    datosPrevios: { cargo: previo.cargo, rol_negocio: previo.rol_negocio, activo: previo.activo },
-    datosNuevos: { cargo: actualizado.cargo, rol_negocio: actualizado.rol_negocio, activo: actualizado.activo },
+    detalle: `Actualizó trabajador "${actualizado.nombre}" (${actualizado.email} · ${actualizado.cargo} · ${actualizado.activo ? 'activo' : 'suspendido'})`,
+    datosPrevios: {
+      nombre: previo.nombre,
+      email: previo.email,
+      cargo: previo.cargo,
+      rol_negocio: previo.rol_negocio,
+      activo: previo.activo,
+    },
+    datosNuevos: {
+      nombre: actualizado.nombre,
+      email: actualizado.email,
+      cargo: actualizado.cargo,
+      rol_negocio: actualizado.rol_negocio,
+      activo: actualizado.activo,
+    },
   });
 
   return actualizado;

@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { Heart, UserPlus, X } from 'lucide-react';
 import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
 import type { PerfilUsuario } from '@/compartido/tipos';
+import { limpiarTokenAdmin } from '@/modulos/admin/clienteAuth';
 
 interface ContextoSesion {
   perfil: PerfilUsuario | null;
@@ -32,7 +33,19 @@ interface ContextoSesion {
   obtenerHeadersAuth: (extra?: Record<string, string>) => Record<string, string>;
 }
 
-const SesionContext = createContext<ContextoSesion | null>(null);
+const SesionContext = createContext<ContextoSesion>({
+  perfil: null,
+  favoritosIds: [],
+  accessToken: null,
+  cargando: false,
+  establecerSesion: () => {},
+  cerrarSesion: async () => {},
+  refrescarSesion: async () => {},
+  alternarFavorito: async () => {},
+  esFavorito: () => false,
+  abrirModalUnete: () => {},
+  obtenerHeadersAuth: () => ({}),
+});
 
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
@@ -120,6 +133,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     setPerfil(null);
     setFavoritosIds([]);
     setAccessToken(null);
+    limpiarTokenAdmin();
     try {
       const sb = crearClienteSupabaseBrowser();
       await sb.auth.signOut();
@@ -294,9 +308,5 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 }
 
 export function useSesionJaku(): ContextoSesion {
-  const ctx = useContext(SesionContext);
-  if (!ctx) {
-    throw new Error('useSesionJaku debe usarse dentro de ProveedorSesion.');
-  }
-  return ctx;
+  return useContext(SesionContext);
 }

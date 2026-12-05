@@ -73,6 +73,43 @@ export default function PaginaComoFunciona() {
           })}
         </div>
 
+        <section className="mt-12 space-y-4">
+          <h2 className="font-display text-xl font-bold text-[#0B1226]">
+            Preguntas frecuentes
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                pregunta: '¿Los precios son por persona?',
+                respuesta:
+                  'Sí. Cada local indica su precio referencial por persona en soles (S/) para ayudarte a comparar rápido.',
+              },
+              {
+                pregunta: '¿Cómo guardo mis favoritos?',
+                respuesta:
+                  'Crea tu cuenta gratis en segundos y toca el corazón en cualquier lugar para tener tu lista siempre vinculada.',
+              },
+              {
+                pregunta: '¿Tienes un negocio en Huamanga?',
+                respuesta:
+                  'Regístralo desde "Registrar negocio" para administrar tus platillos, ofertas, horarios y equipo de trabajo.',
+              },
+            ].map((faq) => (
+              <div
+                key={faq.pregunta}
+                className="rounded-2xl border border-slate-200 bg-white p-5"
+              >
+                <h3 className="font-display text-sm font-bold text-[#0B1226]">
+                  {faq.pregunta}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+                  {faq.respuesta}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D5E5FF] bg-[#E6F1FF]/60 p-6 sm:p-8">
           <div>
             <h2 className="font-display text-lg font-bold text-[#0B1226]">
@@ -82,13 +119,21 @@ export default function PaginaComoFunciona() {
               Explora los negocios verificados en el centro histórico y alrededores.
             </p>
           </div>
-          <Link
-            href="/explorar"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1E56F0] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1640B8]"
-          >
-            Explorar lugares ahora
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/mapa"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D5E5FF] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B1226] transition hover:bg-slate-50"
+            >
+              Ver en el mapa
+            </Link>
+            <Link
+              href="/explorar"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1E56F0] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1640B8]"
+            >
+              Explorar lugares ahora
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </main>
 

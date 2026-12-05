@@ -97,6 +97,8 @@ export async function resolverPerfilUsuario(
       : 'usuario';
   const localIdAppMeta =
     typeof appMeta.local_id === 'string' ? appMeta.local_id : null;
+  const sedeIdAppMeta =
+    typeof appMeta.sede_id === 'string' ? appMeta.sede_id : null;
   const negocioRolAppMeta =
     typeof appMeta.negocio_rol === 'string' &&
     ROLES_NEGOCIO_VALIDOS.has(appMeta.negocio_rol as RolNegocio)
@@ -141,7 +143,8 @@ export async function resolverPerfilUsuario(
           local_id: (filaPerfil.local_id as string | null) ?? localIdAppMeta,
           negocio_rol:
             (filaPerfil.negocio_rol as RolNegocio | null) ?? negocioRolAppMeta,
-          estado: (filaPerfil.estado as EstadoCuenta) ?? 'activo',
+          sede_id: sedeIdAppMeta,
+          estado: (filaPerfil.estado as EstadoCuenta) ?? estadoAppMeta,
           acepto_terminos_en:
             (filaPerfil.acepto_terminos_en as string | null) ??
             aceptoTerminosBase,
@@ -158,14 +161,19 @@ export async function resolverPerfilUsuario(
       .maybeSingle();
 
     if (adminGlobal) {
+      const rolEfectivo: RolUsuario =
+        rolAppMeta === 'superadmin' || adminGlobal.rol === 'superadmin'
+          ? 'superadmin'
+          : 'admin';
       return {
         id: user.id,
         nombre: (adminGlobal.nombre as string) || nombreBase,
         email: user.email ?? '',
         telefono: telefonoBase,
-        rol: adminGlobal.rol === 'superadmin' ? 'superadmin' : 'admin',
+        rol: rolEfectivo,
         local_id: localIdAppMeta,
         negocio_rol: negocioRolAppMeta,
+        sede_id: sedeIdAppMeta,
         estado: estadoAppMeta,
         acepto_terminos_en: aceptoTerminosBase,
         creado: user.created_at,
@@ -181,6 +189,7 @@ export async function resolverPerfilUsuario(
     rol: rolAppMeta,
     local_id: localIdAppMeta,
     negocio_rol: negocioRolAppMeta,
+    sede_id: sedeIdAppMeta,
     estado: estadoAppMeta,
     acepto_terminos_en: aceptoTerminosBase,
     creado: user.created_at,
@@ -194,85 +203,62 @@ export async function obtenerSesionUsuarioActual(): Promise<{
 } | null> {
   const { user, bearerToken } = await obtenerUsuarioAuthDesdeRequest();
   if (!user) {
-    if (bearerToken === 'demo-admin-token') {
-      return {
-        perfil: {
-          id: 'demo-admin',
-          nombre: 'Administrador General JAKU',
-          email: 'admin@jaku.test',
-          telefono: null,
-          rol: 'superadmin',
-          local_id: null,
-          negocio_rol: null,
-          estado: 'activo',
-          acepto_terminos_en: new Date().toISOString(),
-          creado: new Date().toISOString(),
-        },
-        favoritosIds: [],
-        accessToken: bearerToken,
-      };
-    }
-    if (bearerToken === 'jaku-admin-sede-token') {
-      return {
-        perfil: {
-          id: 'demo-admin-sede',
-          nombre: 'Admin Sede Huamanga',
-          email: 'sede.huamanga@jaku.pe',
-          telefono: null,
-          rol: 'admin_sede',
-          local_id: null,
-          negocio_rol: null,
-          estado: 'activo',
-          acepto_terminos_en: new Date().toISOString(),
-          creado: new Date().toISOString(),
-        },
-        favoritosIds: [],
-        accessToken: bearerToken,
-      };
-    }
-    if (bearerToken && bearerToken.startsWith('jaku-negocio-')) {
-      const match = bearerToken
-        .replace('jaku-negocio-', '')
-        .replace('-token', '') as RolNegocio;
-      const rolNegocio: RolNegocio = (
-        ['propietario', 'gerente', 'editor_catalogo', 'operador'] as RolNegocio[]
-      ).includes(match)
-        ? match
-        : 'editor_catalogo';
-      return {
-        perfil: {
-          id: `demo-${rolNegocio}`,
-          nombre: `${rolNegocio === 'propietario' ? 'Propietario' : 'Personal'} Café Plaza Mayor`,
-          email: `${rolNegocio}@jaku.pe`,
-          telefono: '966101202',
-          rol: rolNegocio === 'propietario' ? 'propietario' : 'trabajador',
-          local_id: '11111111-1111-4111-8111-111111111101',
-          negocio_rol: rolNegocio,
-          estado: 'activo',
-          acepto_terminos_en: new Date().toISOString(),
-          creado: new Date().toISOString(),
-        },
-        favoritosIds: [],
-        accessToken: bearerToken,
-      };
-    }
-    if (bearerToken === 'jaku-cliente-token') {
-      return {
-        perfil: {
-          id: 'demo-cliente',
-          nombre: 'Cliente Explorador JAKU',
-          email: 'cliente@jaku.pe',
-          telefono: null,
-          rol: 'usuario',
-          local_id: null,
-          negocio_rol: null,
-          estado: 'activo',
-          acepto_terminos_en: new Date().toISOString(),
-          creado: new Date().toISOString(),
-        },
-        favoritosIds: [],
-        accessToken: bearerToken,
-      };
+    if (!tieneSupabasePublico()) {
+      if (bearerToken === 'demo-admin-token') {
+        return {
+          perfil: {
+            id: 'demo-admin',
+            nombre: 'Administrador General JAKU',
+            email: 'admin@jaku.test',
+            telefono: null,
+            rol: 'superadmin',
+            local_id: null,
+            negocio_rol: null,
+            estado: 'activo',
+            acepto_terminos_en: new Date().toISOString(),
+            creado: new Date().toISOString(),
+          },
+          favoritosIds: [],
+          accessToken: bearerToken,
+        };
+      }
+      if (bearerToken === 'jaku-admin-sede-token') {
+        return {
+          perfil: {
+            id: 'demo-admin-sede',
+            nombre: 'Admin Sede Huamanga',
+            email: 'sede.huamanga@jaku.pe',
+            telefono: null,
+            rol: 'admin_sede',
+            local_id: null,
+            negocio_rol: null,
+            sede_id: 'sede-huamanga-01',
+            estado: 'activo',
+            acepto_terminos_en: new Date().toISOString(),
+            creado: new Date().toISOString(),
+          },
+          favoritosIds: [],
+          accessToken: bearerToken,
+        };
+      }
+      if (bearerToken === 'jaku-cliente-token') {
+        return {
+          perfil: {
+            id: 'demo-cliente',
+            nombre: 'Cliente Explorador JAKU',
+            email: 'cliente@jaku.pe',
+            telefono: null,
+            rol: 'usuario',
+            local_id: null,
+            negocio_rol: null,
+            estado: 'activo',
+            acepto_terminos_en: new Date().toISOString(),
+            creado: new Date().toISOString(),
+          },
+          favoritosIds: [],
+          accessToken: bearerToken,
+        };
+      }
     }
     return null;
   }

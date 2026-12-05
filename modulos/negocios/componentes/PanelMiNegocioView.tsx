@@ -155,8 +155,11 @@ export function PanelMiNegocioView() {
 
   // Estado Trabajadores
   const [formTrabAbierto, setFormTrabAbierto] = useState(false);
+  const [trabEditando, setTrabEditando] = useState<TrabajadorLocal | null>(null);
   const [trabNombre, setTrabNombre] = useState('');
+  const [trabDni, setTrabDni] = useState('');
   const [trabEmail, setTrabEmail] = useState('');
+  const [trabEmailManual, setTrabEmailManual] = useState(false);
   const [trabCargo, setTrabCargo] = useState('');
   const [trabRol, setTrabRol] = useState<'gerente' | 'editor_catalogo' | 'operador'>('editor_catalogo');
   const [trabPass, setTrabPass] = useState('');
@@ -540,32 +543,94 @@ export function PanelMiNegocioView() {
   };
 
   // --- CRUD Trabajadores ---
-  const manejarCrearTrabajador = async (e: FormEvent) => {
+  const abrirFormTrabajador = (item?: TrabajadorLocal) => {
+    setErrorTrab(null);
+    if (item) {
+      setTrabEditando(item);
+      setTrabNombre(item.nombre);
+      setTrabDni(item.dni ?? '');
+      setTrabEmail(item.email);
+      setTrabEmailManual(true);
+      setTrabCargo(item.cargo);
+      setTrabRol(
+        item.rol_negocio === 'propietario' ? 'gerente' : item.rol_negocio
+      );
+      setTrabPass('');
+    } else {
+      setTrabEditando(null);
+      setTrabNombre('');
+      setTrabDni('');
+      setTrabEmail('');
+      setTrabEmailManual(false);
+      setTrabCargo('');
+      setTrabRol('editor_catalogo');
+      setTrabPass('');
+    }
+    setFormTrabAbierto(true);
+  };
+
+  const manejarCambioDniTrab = (valor: string) => {
+    const soloDigitos = valor.replace(/\D/g, '').slice(0, 8);
+    setTrabDni(soloDigitos);
+    if (!trabEmailManual) {
+      setTrabEmail(soloDigitos ? `${soloDigitos}@jaku.com` : '');
+    }
+  };
+
+  const manejarGuardarTrabajador = async (e: FormEvent) => {
     e.preventDefault();
     setErrorTrab(null);
     setGuardandoTrab(true);
     try {
-      const res = await fetch('/api/v1/negocio/trabajadores', {
-        method: 'POST',
-        credentials: 'include',
-        headers: obtenerHeadersAuth({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          nombre: trabNombre.trim(),
-          email: trabEmail.trim(),
-          cargo: trabCargo.trim(),
-          rol_negocio: trabRol,
-          password: trabPass,
-          activo: true,
-        }),
-      });
-      const data = (await res.json()) as { error?: { mensaje?: string } };
-      if (!res.ok) {
-        setErrorTrab(data.error?.mensaje ?? 'No se pudo agregar trabajador.');
-        return;
+      if (trabEditando) {
+        const res = await fetch(`/api/v1/negocio/trabajadores/${trabEditando.id}`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: obtenerHeadersAuth({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            nombre: trabNombre.trim(),
+            dni: trabDni.trim() || null,
+            email: trabEmail.trim(),
+            cargo: trabCargo.trim(),
+            rol_negocio: trabRol,
+            ...(trabPass.trim() ? { password: trabPass } : {}),
+          }),
+        });
+        const data = (await res.json()) as { error?: { mensaje?: string } };
+        if (!res.ok) {
+          setErrorTrab(data.error?.mensaje ?? 'No se pudo actualizar el trabajador.');
+          return;
+        }
+      } else {
+        const emailCalculado =
+          trabEmail.trim() || (trabDni.trim() ? `${trabDni.trim()}@jaku.com` : '');
+        const res = await fetch('/api/v1/negocio/trabajadores', {
+          method: 'POST',
+          credentials: 'include',
+          headers: obtenerHeadersAuth({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            nombre: trabNombre.trim(),
+            dni: trabDni.trim() || undefined,
+            email: emailCalculado,
+            cargo: trabCargo.trim(),
+            rol_negocio: trabRol,
+            password: trabPass,
+            activo: true,
+          }),
+        });
+        const data = (await res.json()) as { error?: { mensaje?: string } };
+        if (!res.ok) {
+          setErrorTrab(data.error?.mensaje ?? 'No se pudo agregar trabajador.');
+          return;
+        }
       }
+
       setFormTrabAbierto(false);
+      setTrabEditando(null);
       setTrabNombre('');
+      setTrabDni('');
       setTrabEmail('');
+      setTrabEmailManual(false);
       setTrabCargo('');
       setTrabPass('');
       await cargarResumen();
@@ -575,23 +640,27 @@ export function PanelMiNegocioView() {
   };
 
   const alternarActivoTrabajador = async (t: TrabajadorLocal) => {
-    await fetch(`/api/v1/negocio/trabajadores/${t.id}`, {
+    const res = await fetch(`/api/v1/negocio/trabajadores/${t.id}`, {
       method: 'PATCH',
       credentials: 'include',
       headers: obtenerHeadersAuth({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ activo: !t.activo }),
     });
-    await cargarResumen();
+    if (res.ok) {
+      await cargarResumen();
+    }
   };
 
   const eliminarTrabajador = async (id: string) => {
-    await fetch(`/api/v1/negocio/trabajadores/${id}`, {
+    const res = await fetch(`/api/v1/negocio/trabajadores/${id}`, {
       method: 'DELETE',
       credentials: 'include',
       headers: obtenerHeadersAuth(),
     });
-    setConfirmElimTrabId(null);
-    await cargarResumen();
+    if (res.ok) {
+      setConfirmElimTrabId(null);
+      await cargarResumen();
+    }
   };
 
   const productosFiltrados = useMemo(() => {
@@ -1745,16 +1814,14 @@ export function PanelMiNegocioView() {
                   Equipo y trabajadores con acceso independiente
                 </h2>
                 <p className="text-xs text-[#64748B]">
-                  Crea cuentas para tu personal con su propia contraseña y permisos
-                  solo dentro de {datos.local.nombre}.
+                  Registra a tu personal con su DNI de 8 dígitos (se genera{' '}
+                  <span className="font-medium text-[#0B1226]">DNI@jaku.com</span>)
+                  o personaliza su correo cuando lo necesites.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setErrorTrab(null);
-                  setFormTrabAbierto(true);
-                }}
+                onClick={() => abrirFormTrabajador()}
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white"
               >
                 <Plus className="h-4 w-4" />
@@ -1764,16 +1831,21 @@ export function PanelMiNegocioView() {
 
             {formTrabAbierto && (
               <form
-                onSubmit={manejarCrearTrabajador}
+                onSubmit={manejarGuardarTrabajador}
                 className="space-y-4 rounded-2xl border border-[#D5E5FF] bg-white p-6"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-lg font-bold text-[#0B1226]">
-                    Registrar trabajador
+                    {trabEditando
+                      ? `Editar trabajador: ${trabEditando.nombre}`
+                      : 'Registrar trabajador por DNI'}
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setFormTrabAbierto(false)}
+                    onClick={() => {
+                      setFormTrabAbierto(false);
+                      setTrabEditando(null);
+                    }}
                     className="rounded-lg p-1 text-[#64748B]"
                   >
                     <X className="h-4 w-4" />
@@ -1802,15 +1874,18 @@ export function PanelMiNegocioView() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
-                      Cargo
+                      DNI (8 dígitos){trabEditando ? ' — opcional' : ''}
                     </label>
                     <input
                       type="text"
-                      required
-                      value={trabCargo}
-                      onChange={(e) => setTrabCargo(e.target.value)}
-                      placeholder="Ej. Encargado de cocina / Redes y Reels"
-                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
+                      inputMode="numeric"
+                      pattern="\d{8}"
+                      maxLength={8}
+                      required={!trabEditando && !trabEmail.trim()}
+                      value={trabDni}
+                      onChange={(e) => manejarCambioDniTrab(e.target.value)}
+                      placeholder="Ej. 71234567"
+                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm tabular-nums"
                     />
                   </div>
                   <div>
@@ -1821,18 +1896,39 @@ export function PanelMiNegocioView() {
                       type="email"
                       required
                       value={trabEmail}
-                      onChange={(e) => setTrabEmail(e.target.value)}
-                      placeholder="trabajador@negocio.pe"
+                      onChange={(e) => {
+                        setTrabEmailManual(true);
+                        setTrabEmail(e.target.value);
+                      }}
+                      placeholder="71234567@jaku.com"
+                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
+                    />
+                    <p className="mt-1 text-[11px] text-[#64748B]">
+                      Por defecto se genera <span className="font-medium">DNI@jaku.com</span>; puedes cambiarlo ahora o editarlo después.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                      Cargo
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={trabCargo}
+                      onChange={(e) => setTrabCargo(e.target.value)}
+                      placeholder="Ej. Cocinero / Cajero / Redes"
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
-                      Contraseña inicial (mín. 8 caracteres)
+                      {trabEditando
+                        ? 'Nueva contraseña (dejar vacío para mantener)'
+                        : 'Contraseña inicial (mín. 8 caracteres)'}
                     </label>
                     <input
                       type="password"
-                      required
+                      required={!trabEditando}
                       minLength={8}
                       value={trabPass}
                       onChange={(e) => setTrabPass(e.target.value)}
@@ -1840,37 +1936,39 @@ export function PanelMiNegocioView() {
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
                     />
                   </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
-                    Permisos dentro de este negocio
-                  </label>
-                  <select
-                    value={trabRol}
-                    onChange={(e) =>
-                      setTrabRol(
-                        e.target.value as 'gerente' | 'editor_catalogo' | 'operador'
-                      )
-                    }
-                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
-                  >
-                    <option value="editor_catalogo">
-                      Editor de catálogo y reels (no edita trabajadores ni datos legales)
-                    </option>
-                    <option value="operador">
-                      Operador (publica reels/ofertas y disponibilidad del día)
-                    </option>
-                    <option value="gerente">
-                      Gerente (administra catálogo, reels, horarios y trabajadores)
-                    </option>
-                  </select>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                      Permisos dentro de este negocio
+                    </label>
+                    <select
+                      value={trabRol}
+                      onChange={(e) =>
+                        setTrabRol(
+                          e.target.value as 'gerente' | 'editor_catalogo' | 'operador'
+                        )
+                      }
+                      className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
+                    >
+                      <option value="editor_catalogo">
+                        Editor de catálogo y reels
+                      </option>
+                      <option value="operador">
+                        Operador (ofertas y disponibilidad)
+                      </option>
+                      <option value="gerente">
+                        Gerente (todo el local y trabajadores)
+                      </option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setFormTrabAbierto(false)}
+                    onClick={() => {
+                      setFormTrabAbierto(false);
+                      setTrabEditando(null);
+                    }}
                     className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold"
                   >
                     Cancelar
@@ -1878,10 +1976,10 @@ export function PanelMiNegocioView() {
                   <button
                     type="submit"
                     disabled={guardandoTrab}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-5 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-5 py-2 text-xs font-semibold text-white disabled:opacity-60"
                   >
                     {guardandoTrab && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Crear acceso de trabajador
+                    {trabEditando ? 'Guardar cambios' : 'Crear acceso de trabajador'}
                   </button>
                 </div>
               </form>
@@ -1904,7 +2002,10 @@ export function PanelMiNegocioView() {
                       <tr key={t.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <p className="font-semibold text-[#0B1226]">{t.nombre}</p>
-                          <p className="text-xs text-[#64748B]">{t.email}</p>
+                          <p className="text-xs text-[#64748B]">
+                            {t.dni ? <span className="tabular-nums">DNI {t.dni} · </span> : null}
+                            {t.email}
+                          </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-[#475569]">{t.cargo}</td>
                         <td className="px-4 py-3 text-xs font-semibold text-[#1E56F0]">
@@ -1922,6 +2023,14 @@ export function PanelMiNegocioView() {
                         <td className="px-4 py-3 text-right">
                           {t.rol_negocio !== 'propietario' && (
                             <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => abrirFormTrabajador(t)}
+                                title="Editar trabajador o cambiar correo"
+                                className="rounded-lg border border-slate-200 p-1.5 text-[#1E56F0] hover:bg-blue-50"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => void alternarActivoTrabajador(t)}

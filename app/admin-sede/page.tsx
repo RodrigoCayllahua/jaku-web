@@ -20,7 +20,7 @@ export default async function PaginaAdminSede() {
     );
   }
 
-  const datos = await obtenerDatosSede();
+  const datos = await obtenerDatosSede(auth.sede.id);
 
   return (
     <PanelAdminSedeView

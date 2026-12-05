@@ -38,8 +38,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`${outfit.variable} ${figtree.variable}`}>
-      <body className="min-h-screen bg-[#F8FAFC] font-sans text-[#0B1226] antialiased">
+    <html lang="es" className={`${outfit.variable} ${figtree.variable}`} suppressHydrationWarning>
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-[#0B1226] antialiased" suppressHydrationWarning>
         <ProveedorSesion>{children}</ProveedorSesion>
       </body>
     </html>

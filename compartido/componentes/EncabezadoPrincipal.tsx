@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
   ChevronDown,
@@ -18,6 +18,7 @@ import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 
 export function EncabezadoPrincipal() {
   const router = useRouter();
+  const pathname = usePathname();
   const { perfil, favoritosIds, cerrarSesion, cargando } = useSesionJaku();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [dropdownAbierto, setDropdownAbierto] = useState(false);
@@ -50,15 +51,22 @@ export function EncabezadoPrincipal() {
           aria-label="Navegación principal"
           className="hidden items-center gap-6 text-sm font-medium text-[#475569] md:flex"
         >
-          {enlaces.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="whitespace-nowrap shrink-0 transition-colors hover:text-[#1E56F0] hover:underline hover:underline-offset-4"
-            >
-              {item.etiqueta}
-            </Link>
-          ))}
+          {enlaces.map((item) => {
+            const activo = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`whitespace-nowrap shrink-0 transition-colors ${
+                  activo
+                    ? 'font-bold text-[#1E56F0] underline underline-offset-4'
+                    : 'hover:text-[#1E56F0] hover:underline hover:underline-offset-4'
+                }`}
+              >
+                {item.etiqueta}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="hidden items-center gap-4 shrink-0 md:flex">
@@ -186,16 +194,23 @@ export function EncabezadoPrincipal() {
       {menuAbierto && (
         <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
           <nav aria-label="Menú móvil" className="flex flex-col gap-1">
-            {enlaces.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMenuAbierto(false)}
-                className="flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold text-[#0B1226] transition hover:bg-[#E6F1FF]/60 hover:text-[#1E56F0]"
-              >
-                {item.etiqueta}
-              </Link>
-            ))}
+            {enlaces.map((item) => {
+              const activo = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuAbierto(false)}
+                  className={`flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold transition ${
+                    activo
+                      ? 'bg-[#E6F1FF] text-[#1E56F0]'
+                      : 'text-[#0B1226] hover:bg-[#E6F1FF]/60 hover:text-[#1E56F0]'
+                  }`}
+                >
+                  {item.etiqueta}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">

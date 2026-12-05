@@ -83,7 +83,11 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
         accessToken: data.accessToken ?? null,
       });
 
-      if (data.perfil.rol === 'admin' || data.perfil.rol === 'superadmin') {
+      if (
+        data.perfil.rol === 'admin' ||
+        data.perfil.rol === 'superadmin' ||
+        data.perfil.rol === 'admin_sede'
+      ) {
         guardarTokenAdmin(data.accessToken);
       }
 

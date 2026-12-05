@@ -14,14 +14,14 @@ import {
   resolverPerfilUsuario,
 } from '@/modulos/cuentas/servicio';
 
-interface CuentaPruebaDef {
+interface CuentaFallbackDef {
   passwordEsperado: string;
   perfil: PerfilUsuario;
   destino: string;
   token: string;
 }
 
-const CUENTAS_PRUEBA_ROLES: Record<string, CuentaPruebaDef> = {
+const CUENTAS_FALLBACK_SIN_SUPABASE: Record<string, CuentaFallbackDef> = {
   'admin@jaku.test': {
     passwordEsperado: 'Jaku#Super2026!',
     perfil: {
@@ -49,80 +49,13 @@ const CUENTAS_PRUEBA_ROLES: Record<string, CuentaPruebaDef> = {
       rol: 'admin_sede',
       local_id: null,
       negocio_rol: null,
+      sede_id: 'sede-huamanga-01',
       estado: 'activo',
       acepto_terminos_en: new Date().toISOString(),
       creado: new Date().toISOString(),
     },
     destino: '/admin-sede',
     token: 'jaku-admin-sede-token',
-  },
-  'propietario@jaku.pe': {
-    passwordEsperado: 'Jaku#Prop2026!',
-    perfil: {
-      id: 'demo-propietario',
-      nombre: 'Propietario Café Plaza Mayor',
-      email: 'propietario@jaku.pe',
-      telefono: '966101202',
-      rol: 'propietario',
-      local_id: '11111111-1111-4111-8111-111111111101',
-      negocio_rol: 'propietario',
-      estado: 'activo',
-      acepto_terminos_en: new Date().toISOString(),
-      creado: new Date().toISOString(),
-    },
-    destino: '/mi-negocio',
-    token: 'jaku-negocio-propietario-token',
-  },
-  'gerente@jaku.pe': {
-    passwordEsperado: 'Jaku#Gere2026!',
-    perfil: {
-      id: 'demo-gerente',
-      nombre: 'Gerente General Café Plaza',
-      email: 'gerente@jaku.pe',
-      telefono: '966101202',
-      rol: 'trabajador',
-      local_id: '11111111-1111-4111-8111-111111111101',
-      negocio_rol: 'gerente',
-      estado: 'activo',
-      acepto_terminos_en: new Date().toISOString(),
-      creado: new Date().toISOString(),
-    },
-    destino: '/mi-negocio',
-    token: 'jaku-negocio-gerente-token',
-  },
-  'editor@jaku.pe': {
-    passwordEsperado: 'Jaku#Edit2026!',
-    perfil: {
-      id: 'demo-editor',
-      nombre: 'Editor de Catálogo Café Plaza',
-      email: 'editor@jaku.pe',
-      telefono: '966101202',
-      rol: 'trabajador',
-      local_id: '11111111-1111-4111-8111-111111111101',
-      negocio_rol: 'editor_catalogo',
-      estado: 'activo',
-      acepto_terminos_en: new Date().toISOString(),
-      creado: new Date().toISOString(),
-    },
-    destino: '/mi-negocio',
-    token: 'jaku-negocio-editor_catalogo-token',
-  },
-  'operador@jaku.pe': {
-    passwordEsperado: 'Jaku#Oper2026!',
-    perfil: {
-      id: 'demo-operador',
-      nombre: 'Operador / Atención Café Plaza',
-      email: 'operador@jaku.pe',
-      telefono: '966101202',
-      rol: 'trabajador',
-      local_id: '11111111-1111-4111-8111-111111111101',
-      negocio_rol: 'operador',
-      estado: 'activo',
-      acepto_terminos_en: new Date().toISOString(),
-      creado: new Date().toISOString(),
-    },
-    destino: '/mi-negocio',
-    token: 'jaku-negocio-operador-token',
   },
   'cliente@jaku.pe': {
     passwordEsperado: 'Jaku#Clie2026!',
@@ -164,10 +97,10 @@ export async function POST(request: NextRequest) {
   const passwordIngresado = validacion.data.password;
   const esHttps = esPeticionHttps(request.headers, request.nextUrl.protocol);
 
-  // 1. Verificación de cuentas predefinidas de prueba para cada rol
-  const cuentaPrueba = CUENTAS_PRUEBA_ROLES[emailNormalizado];
-  if (cuentaPrueba) {
-    if (cuentaPrueba.passwordEsperado !== passwordIngresado) {
+  // 1. Modo offline únicamente si no hay Supabase configurado
+  if (!tieneSupabasePublico()) {
+    const cuentaFallback = CUENTAS_FALLBACK_SIN_SUPABASE[emailNormalizado];
+    if (!cuentaFallback || cuentaFallback.passwordEsperado !== passwordIngresado) {
       return respuestaErrorApi(
         'CREDENCIALES_INVALIDAS',
         'Correo o contraseña incorrectos.',
@@ -178,9 +111,9 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(
       {
         ok: true,
-        accessToken: cuentaPrueba.token,
-        perfil: cuentaPrueba.perfil,
-        destino: cuentaPrueba.destino,
+        accessToken: cuentaFallback.token,
+        perfil: cuentaFallback.perfil,
+        destino: cuentaFallback.destino,
         favoritosIds: [],
       },
       { status: 200 }
@@ -188,34 +121,32 @@ export async function POST(request: NextRequest) {
 
     response.cookies.set(
       'jaku_token',
-      cuentaPrueba.token,
+      cuentaFallback.token,
       opcionesCookieIframe(esHttps, { path: '/', sameSite: 'lax' })
     );
 
     if (
-      cuentaPrueba.perfil.rol === 'superadmin' ||
-      cuentaPrueba.perfil.rol === 'admin' ||
-      cuentaPrueba.perfil.rol === 'admin_sede'
+      cuentaFallback.perfil.rol === 'superadmin' ||
+      cuentaFallback.perfil.rol === 'admin' ||
+      cuentaFallback.perfil.rol === 'admin_sede'
     ) {
       response.cookies.set(
         COOKIE_DEMO_ADMIN,
         '1',
         opcionesCookieIframe(esHttps, { path: '/', sameSite: 'lax' })
       );
+    } else {
+      response.cookies.set(
+        COOKIE_DEMO_ADMIN,
+        '',
+        opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+      );
     }
 
     return response;
   }
 
-  // 2. Verificación estándar con Supabase Auth
-  if (!tieneSupabasePublico()) {
-    return respuestaErrorApi(
-      'AUTH_NO_DISPONIBLE',
-      'El servicio de cuentas requiere conexión a Supabase.',
-      503
-    );
-  }
-
+  // 2. Autenticación real unificada con Supabase Auth (Super Admin, Admin Sede, Propietarios, Trabajadores DNI@jaku.com y Clientes)
   const cookiesParaEscribir: Array<{
     name: string;
     value: string;
@@ -286,17 +217,21 @@ export async function POST(request: NextRequest) {
     { status: 200 }
   );
 
-  if (perfil.rol === 'superadmin' || perfil.rol === 'admin') {
-    response.cookies.set(
-      COOKIE_DEMO_ADMIN,
-      '1',
-      opcionesCookieIframe(esHttps, { path: '/', sameSite: 'lax' })
-    );
-  }
-
   cookiesParaEscribir.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, opcionesCookieIframe(esHttps, options));
   });
+
+  // Limpiar siempre cookies demo previas al iniciar sesión con Supabase real
+  response.cookies.set(
+    'jaku_token',
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
+  response.cookies.set(
+    COOKIE_DEMO_ADMIN,
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
 
   return response;
 }

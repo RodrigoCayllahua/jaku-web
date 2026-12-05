@@ -13,7 +13,7 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }
@@ -32,7 +32,7 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }
@@ -77,7 +77,7 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await verificarAdminAutenticado();
+  const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
   if (!auth.ok) {
     return respuestaErrorApi(auth.codigo, auth.mensaje, auth.status);
   }

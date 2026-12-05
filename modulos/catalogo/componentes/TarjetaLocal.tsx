@@ -1,3 +1,5 @@
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -16,7 +18,10 @@ import {
   formatearMoneda,
   formatearRangoSimbolo,
 } from '@/compartido/utilidades/formato';
-import { evaluarEstadoHorarioHoy } from '@/compartido/utilidades/horario';
+import {
+  evaluarEstadoHorarioHoy,
+  formatearHoraCorta,
+} from '@/compartido/utilidades/horario';
 import { BotonFavorito } from '@/modulos/cuentas/componentes/BotonFavorito';
 
 interface PropiedadesTarjetaLocal {
@@ -39,8 +44,13 @@ function IconoCategoriaFallback({ categoria }: { categoria: string }) {
 
 export function TarjetaLocal({ local }: PropiedadesTarjetaLocal) {
   const estadoHorario = evaluarEstadoHorarioHoy(local.horarios);
+
   const distancia = formatearDistancia(local.distancia_metros);
   const simboloRango = formatearRangoSimbolo(local.rango);
+  const primerHorario = local.horarios[0];
+  const rangoHorarioEstatico = primerHorario
+    ? `${formatearHoraCorta(primerHorario.abre)} - ${formatearHoraCorta(primerHorario.cierra)}`
+    : 'Consultar horario';
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#9DBDFF] hover:shadow-md">
@@ -78,15 +88,21 @@ export function TarjetaLocal({ local }: PropiedadesTarjetaLocal) {
             <span className="rounded-lg bg-[#1E56F0] px-2.5 py-1 text-xs font-bold tabular-nums text-white shadow-sm">
               {formatearMoneda(local.precio_ref)} / persona
             </span>
-            <span
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold shadow-sm ${
-                estadoHorario.abiertoAhora
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#0B1226]/85 text-white'
-              }`}
-            >
-              {estadoHorario.abiertoAhora ? 'Abierto ahora' : 'Cerrado'}
-            </span>
+            {estadoHorario ? (
+              <span
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold shadow-sm ${
+                  estadoHorario.abiertoAhora
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-[#0B1226]/85 text-white'
+                }`}
+              >
+                {estadoHorario.abiertoAhora ? 'Abierto ahora' : 'Cerrado'}
+              </span>
+            ) : (
+              <span className="rounded-lg bg-[#0B1226]/75 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
+                Ver horario
+              </span>
+            )}
           </div>
         </div>
 
@@ -121,9 +137,11 @@ export function TarjetaLocal({ local }: PropiedadesTarjetaLocal) {
             <div className="flex items-center gap-2 tabular-nums text-[#64748B]">
               <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {estadoHorario.abre && estadoHorario.cierra
-                  ? `${estadoHorario.abre} - ${estadoHorario.cierra}`
-                  : 'Consultar horario'}
+                {estadoHorario
+                  ? estadoHorario.abre && estadoHorario.cierra
+                    ? `${estadoHorario.abre} - ${estadoHorario.cierra}`
+                    : 'Consultar horario'
+                  : rangoHorarioEstatico}
               </span>
               {distancia && (
                 <>

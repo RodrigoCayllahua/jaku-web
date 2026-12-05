@@ -33,11 +33,12 @@ export async function tablaSistemaExiste(
 
   try {
     const supabase = crearClienteSupabaseAdmin();
-    const { error } = await supabase
+    const { error, status } = await supabase
       .from(tabla)
-      .select('*', { count: 'exact', head: true });
+      .select('*')
+      .limit(0);
 
-    const existe = !error;
+    const existe = !error && status >= 200 && status < 300;
     cacheTablas.set(tabla, { existe, ts: ahora });
     return existe;
   } catch {

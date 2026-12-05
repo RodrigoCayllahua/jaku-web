@@ -311,34 +311,51 @@ export function VistaExplorar({
             Ver todos los lugares
           </button>
         </div>
-      ) : modoVista === 'mapa' ? (
-        <MapaLocales
-          locales={locales}
-          centroLat={coords?.lat ?? PLAZA_ARMAS_HUAMANGA.lat}
-          centroLng={coords?.lng ?? PLAZA_ARMAS_HUAMANGA.lng}
-          tieneUbicacionUsuario={tieneUbicacionUsuario}
-          radioMetros={radioMetros}
-        />
       ) : (
         <>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {locales.map((local) => (
-              <TarjetaLocal key={local.id} local={local} />
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#64748B]">
+            <p className="font-semibold tabular-nums text-[#0B1226]">
+              {locales.length}{' '}
+              {locales.length === 1 ? 'lugar encontrado' : 'lugares encontrados'}
+              {hayMas ? ' (hay más resultados)' : ''}
+            </p>
+            <p>
+              {tieneUbicacionUsuario
+                ? 'Ordenado con tu ubicación GPS'
+                : 'Precios referenciales por persona en Huamanga'}
+            </p>
           </div>
 
-          {hayMas && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                disabled={cargandoMas}
-                onClick={() => void consultarLocales(pagina + 1, true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#0B1226] shadow-sm transition hover:bg-[#E6F1FF]/50 disabled:opacity-60"
-              >
-                {cargandoMas && <Loader2 className="h-4 w-4 animate-spin" />}
-                Cargar más lugares
-              </button>
-            </div>
+          {modoVista === 'mapa' ? (
+            <MapaLocales
+              locales={locales}
+              centroLat={coords?.lat ?? PLAZA_ARMAS_HUAMANGA.lat}
+              centroLng={coords?.lng ?? PLAZA_ARMAS_HUAMANGA.lng}
+              tieneUbicacionUsuario={tieneUbicacionUsuario}
+              radioMetros={radioMetros}
+            />
+          ) : (
+            <>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {locales.map((local) => (
+                  <TarjetaLocal key={local.id} local={local} />
+                ))}
+              </div>
+
+              {hayMas && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    disabled={cargandoMas}
+                    onClick={() => void consultarLocales(pagina + 1, true)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#0B1226] shadow-sm transition hover:bg-[#E6F1FF]/50 disabled:opacity-60"
+                  >
+                    {cargandoMas && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Cargar más lugares
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

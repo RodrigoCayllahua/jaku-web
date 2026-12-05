@@ -12,6 +12,7 @@ import {
 import type { PerfilAdmin } from '@/compartido/tipos';
 import { respuestaErrorApi } from '@/compartido/utilidades/api';
 import { listarLocalesAdmin } from '@/modulos/admin/servicio';
+import { resolverPerfilUsuario } from '@/modulos/cuentas/servicio';
 
 const esquemaLogin = z.object({
   email: z.string().trim().email('Ingresa un correo electrónico válido.'),
@@ -35,12 +36,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const emailNormalizado = validacion.data.email.trim().toLowerCase();
   const esHttps = esPeticionHttps(request.headers, request.nextUrl.protocol);
 
-  if (!tieneSupabasePublico() || validacion.data.email === 'admin@jaku.test') {
+  if (!tieneSupabasePublico()) {
+    if (
+      emailNormalizado !== 'admin@jaku.test' ||
+      validacion.data.password !== 'Jaku#Super2026!'
+    ) {
+      return respuestaErrorApi(
+        'CREDENCIALES_INVALIDAS',
+        'Correo o contraseña incorrectos.',
+        401
+      );
+    }
+
     const perfilDemo: PerfilAdmin = {
       id: 'demo-admin',
-      nombre: 'Administrador JAKU',
+      nombre: 'Administrador General JAKU',
       rol: 'superadmin',
     };
     const localesDemo = await listarLocalesAdmin();
@@ -83,7 +96,7 @@ export async function POST(request: NextRequest) {
   });
 
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: validacion.data.email,
+    email: emailNormalizado,
     password: validacion.data.password,
   });
 
@@ -96,46 +109,52 @@ export async function POST(request: NextRequest) {
         401
       );
     }
-    if (
-      msg.toLowerCase().includes('invalid login credentials') ||
-      msg === ''
-    ) {
-      return respuestaErrorApi(
-        'CREDENCIALES_INVALIDAS',
-        'Correo o contraseña incorrectos.',
-        401
-      );
-    }
-    return respuestaErrorApi('ERROR_AUTH', msg, 401);
+    return respuestaErrorApi(
+      'CREDENCIALES_INVALIDAS',
+      'Correo o contraseña incorrectos.',
+      401
+    );
+  }
+
+  const perfilUsuario = await resolverPerfilUsuario(data.user);
+  if (perfilUsuario.estado === 'suspendido') {
+    await supabase.auth.signOut();
+    return respuestaErrorApi(
+      'CUENTA_SUSPENDIDA',
+      'Esta cuenta administrativa se encuentra suspendida.',
+      403
+    );
   }
 
   let perfil: PerfilAdmin | null = null;
-  let perfilError: unknown = null;
 
-  if (tieneSupabaseAdmin()) {
+  if (
+    perfilUsuario.rol === 'superadmin' ||
+    perfilUsuario.rol === 'admin' ||
+    perfilUsuario.rol === 'admin_sede'
+  ) {
+    perfil = {
+      id: perfilUsuario.id,
+      nombre: perfilUsuario.nombre,
+      rol: perfilUsuario.rol,
+    };
+  } else if (tieneSupabaseAdmin()) {
     const admin = crearClienteSupabaseAdmin();
     const res = await admin
       .from('perfil_admin')
       .select('id, nombre, rol')
       .eq('id', data.user.id)
       .maybeSingle();
-    perfil = res.data as PerfilAdmin | null;
-    perfilError = res.error;
-  } else {
-    const res = await supabase
-      .from('perfil_admin')
-      .select('id, nombre, rol')
-      .eq('id', data.user.id)
-      .maybeSingle();
-    perfil = res.data as PerfilAdmin | null;
-    perfilError = res.error;
+    if (res.data) {
+      perfil = res.data as PerfilAdmin;
+    }
   }
 
-  if (perfilError || !perfil) {
+  if (!perfil) {
     await supabase.auth.signOut();
     return respuestaErrorApi(
       'NO_AUTORIZADO',
-      'Esta cuenta no tiene permisos de administrador en la tabla perfil_admin.',
+      'Esta cuenta no tiene permisos de administrador.',
       403
     );
   }
@@ -154,6 +173,16 @@ export async function POST(request: NextRequest) {
   cookiesParaEscribir.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, opcionesCookieIframe(esHttps, options));
   });
+  response.cookies.set(
+    COOKIE_DEMO_ADMIN,
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
+  response.cookies.set(
+    'jaku_token',
+    '',
+    opcionesCookieIframe(esHttps, { path: '/', maxAge: 0, sameSite: 'lax' })
+  );
 
   return response;
 }

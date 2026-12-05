@@ -20,11 +20,14 @@ export function PiePagina() {
             <Link href="/explorar" className="transition hover:text-[#9DBDFF]">
               Explorar lugares
             </Link>
-            <Link href="/#categorias" className="transition hover:text-[#9DBDFF]">
+            <Link href="/categorias" className="transition hover:text-[#9DBDFF]">
               Categorías
             </Link>
-            <Link href="/#mapa" className="transition hover:text-[#9DBDFF]">
+            <Link href="/mapa" className="transition hover:text-[#9DBDFF]">
               Mapa de Huamanga
+            </Link>
+            <Link href="/como-funciona" className="transition hover:text-[#9DBDFF]">
+              Cómo funciona
             </Link>
             <Link
               href="/registrar-negocio"
@@ -35,8 +38,8 @@ export function PiePagina() {
             <Link href="/mi-negocio" className="transition hover:text-[#9DBDFF]">
               Panel de negocios
             </Link>
-            <Link href="/admin" className="transition hover:text-[#9DBDFF]">
-              Administrador
+            <Link href="/acceso" className="transition hover:text-[#9DBDFF]">
+              Ingresar
             </Link>
           </nav>
         </div>

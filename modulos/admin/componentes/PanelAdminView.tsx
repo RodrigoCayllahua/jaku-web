@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -28,7 +28,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { EstadoLocal, PerfilAdmin } from '@/compartido/tipos';
+import type {
+  CuentaSistemaResumen,
+  EstadoLocal,
+  PerfilAdmin,
+  SedeOperativa,
+} from '@/compartido/tipos';
 import { formatearMoneda } from '@/compartido/utilidades/formato';
 import {
   limpiarTokenAdmin,
@@ -51,13 +56,7 @@ type PestanaAdmin =
   | 'administradores'
   | 'auditoria';
 
-interface SedeOperativaDef {
-  id: string;
-  nombre: string;
-  ciudad: string;
-  zona: string;
-  adminEmail: string;
-  estado: 'activa' | 'en_configuracion';
+interface SedeOperativaConConteo extends SedeOperativa {
   negociosCount: number;
 }
 
@@ -94,16 +93,16 @@ export function PanelAdminView({
   const [accesoMsg, setAccesoMsg] = useState<string | null>(null);
   const [accesoError, setAccesoError] = useState<string | null>(null);
 
-  // Estado de Sedes Operativas
-  const [sedes, setSedes] = useState<SedeOperativaDef[]>([
+  // Estado de Sedes Operativas (persistentes)
+  const [sedesBase, setSedesBase] = useState<SedeOperativa[]>([
     {
       id: 'sede-huamanga-01',
-      nombre: 'Sede Huamanga Centro y Alrededores',
+      nombre: 'Huamanga Centro y Alrededores',
       ciudad: 'Ayacucho',
       zona: 'Distrito de Ayacucho, San Juan Bautista, Carmen Alto y Jesús Nazareno',
       adminEmail: 'sede.huamanga@jaku.pe',
       estado: 'activa',
-      negociosCount: localesIniciales.length,
+      creado: '2026-01-01T00:00:00.000Z',
     },
   ]);
   const [modalSedeAbierto, setModalSedeAbierto] = useState(false);
@@ -111,7 +110,113 @@ export function PanelAdminView({
   const [nuevaSedeCiudad, setNuevaSedeCiudad] = useState('');
   const [nuevaSedeZona, setNuevaSedeZona] = useState('');
   const [nuevaSedeEmail, setNuevaSedeEmail] = useState('');
+  const [nuevaSedeAdminNombre, setNuevaSedeAdminNombre] = useState('');
+  const [nuevaSedeAdminPass, setNuevaSedeAdminPass] = useState('');
+  const [guardandoSede, setGuardandoSede] = useState(false);
+  const [errorSede, setErrorSede] = useState<string | null>(null);
   const [msgSede, setMsgSede] = useState<string | null>(null);
+
+  // Estado de Administradores y Cuentas
+  const [cuentas, setCuentas] = useState<CuentaSistemaResumen[]>([]);
+  const [cargandoCuentas, setCargandoCuentas] = useState(true);
+  const [busquedaCuentas, setBusquedaCuentas] = useState('');
+  const [filtroRolCuenta, setFiltroRolCuenta] = useState<
+    'todos' | 'admin_sede' | 'propietario' | 'superadmin'
+  >('todos');
+  const [modalCuentaAbierto, setModalCuentaAbierto] = useState(false);
+  const [cuentaEditando, setCuentaEditando] =
+    useState<CuentaSistemaResumen | null>(null);
+  const [cuentaNombre, setCuentaNombre] = useState('');
+  const [cuentaEmail, setCuentaEmail] = useState('');
+  const [cuentaRol, setCuentaRol] = useState<'admin_sede' | 'superadmin'>('admin_sede');
+  const [cuentaSedeId, setCuentaSedeId] = useState('sede-huamanga-01');
+  const [cuentaEstado, setCuentaEstado] = useState<'activo' | 'suspendido'>('activo');
+  const [cuentaPassword, setCuentaPassword] = useState('');
+  const [guardandoCuenta, setGuardandoCuenta] = useState(false);
+  const [errorCuenta, setErrorCuenta] = useState<string | null>(null);
+  const [msgCuentaGlobal, setMsgCuentaGlobal] = useState<string | null>(null);
+
+  const sedes: SedeOperativaConConteo[] = useMemo(
+    () =>
+      sedesBase.map((s) => ({
+        ...s,
+        negociosCount: s.id === 'sede-huamanga-01' ? locales.length : 0,
+      })),
+    [sedesBase, locales.length]
+  );
+
+  const cargarSedesYCuentas = useCallback(async () => {
+    setCargandoCuentas(true);
+    try {
+      const [resSedes, resCuentas] = await Promise.all([
+        fetch('/api/v1/admin/sedes', {
+          credentials: 'include',
+          headers: obtenerHeadersAuthAdmin(),
+        }),
+        fetch('/api/v1/admin/cuentas', {
+          credentials: 'include',
+          headers: obtenerHeadersAuthAdmin(),
+        }),
+      ]);
+      if (resSedes.ok) {
+        const dataSedes = (await resSedes.json()) as { sedes?: SedeOperativa[] };
+        if (dataSedes.sedes && dataSedes.sedes.length > 0) {
+          setSedesBase(dataSedes.sedes);
+        }
+      }
+      if (resCuentas.ok) {
+        const dataCuentas = (await resCuentas.json()) as {
+          cuentas?: CuentaSistemaResumen[];
+        };
+        if (dataCuentas.cuentas) {
+          setCuentas(dataCuentas.cuentas);
+        }
+      }
+    } finally {
+      setCargandoCuentas(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let activo = true;
+    const inicializar = async () => {
+      try {
+        const [resSedes, resCuentas] = await Promise.all([
+          fetch('/api/v1/admin/sedes', {
+            credentials: 'include',
+            headers: obtenerHeadersAuthAdmin(),
+          }),
+          fetch('/api/v1/admin/cuentas', {
+            credentials: 'include',
+            headers: obtenerHeadersAuthAdmin(),
+          }),
+        ]);
+        if (!activo) return;
+        if (resSedes.ok) {
+          const dataSedes = (await resSedes.json()) as { sedes?: SedeOperativa[] };
+          if (dataSedes.sedes && dataSedes.sedes.length > 0) {
+            setSedesBase(dataSedes.sedes);
+          }
+        }
+        if (resCuentas.ok) {
+          const dataCuentas = (await resCuentas.json()) as {
+            cuentas?: CuentaSistemaResumen[];
+          };
+          if (dataCuentas.cuentas) {
+            setCuentas(dataCuentas.cuentas);
+          }
+        }
+      } finally {
+        if (activo) {
+          setCargandoCuentas(false);
+        }
+      }
+    };
+    void inicializar();
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   // Métricas ejecutivas
   const totalLocales = locales.length;
@@ -246,9 +351,10 @@ export function PanelAdminView({
       setAccesoMsg(
         'Credenciales independientes generadas con éxito para este negocio.'
       );
+      void cargarSedesYCuentas();
       setTimeout(() => {
         setLocalAccesoModal(null);
-      }, 1500);
+      }, 1200);
     } catch {
       setAccesoError('Ocurrió un error al guardar el acceso.');
     } finally {
@@ -256,31 +362,183 @@ export function PanelAdminView({
     }
   };
 
-  const manejarCrearNuevaSede = (e: React.FormEvent) => {
+  const manejarCrearNuevaSede = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nuevaSedeNombre.trim() || !nuevaSedeCiudad.trim()) return;
+    setGuardandoSede(true);
+    setErrorSede(null);
+    setMsgSede(null);
 
-    const nueva: SedeOperativaDef = {
-      id: `sede-${Date.now().toString(36)}`,
-      nombre: nuevaSedeNombre.trim(),
-      ciudad: nuevaSedeCiudad.trim(),
-      zona: nuevaSedeZona.trim() || 'Cobertura Distrital',
-      adminEmail: nuevaSedeEmail.trim() || 'admin.sede@jaku.pe',
-      estado: 'activa',
-      negociosCount: 0,
-    };
+    try {
+      const res = await fetch('/api/v1/admin/sedes', {
+        method: 'POST',
+        credentials: 'include',
+        headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          nombre: nuevaSedeNombre.trim(),
+          ciudad: nuevaSedeCiudad.trim(),
+          zona: nuevaSedeZona.trim() || 'Cobertura Distrital',
+          adminEmail: nuevaSedeEmail.trim(),
+          adminNombre: nuevaSedeAdminNombre.trim() || undefined,
+          adminPassword: nuevaSedeAdminPass.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        sede?: SedeOperativa;
+        error?: { mensaje?: string };
+      };
+      if (!res.ok || !data.sede) {
+        setErrorSede(data.error?.mensaje ?? 'No se pudo crear la sede.');
+        return;
+      }
 
-    setSedes((prev) => [nueva, ...prev]);
-    setMsgSede(`Sede "${nueva.nombre}" creada y activada correctamente.`);
-    setTimeout(() => {
-      setModalSedeAbierto(false);
-      setMsgSede(null);
-      setNuevaSedeNombre('');
-      setNuevaSedeCiudad('');
-      setNuevaSedeZona('');
-      setNuevaSedeEmail('');
-    }, 1200);
+      setMsgSede(`Sede "${data.sede.nombre}" creada y guardada correctamente.`);
+      await cargarSedesYCuentas();
+      setTimeout(() => {
+        setModalSedeAbierto(false);
+        setMsgSede(null);
+        setNuevaSedeNombre('');
+        setNuevaSedeCiudad('');
+        setNuevaSedeZona('');
+        setNuevaSedeEmail('');
+        setNuevaSedeAdminNombre('');
+        setNuevaSedeAdminPass('');
+      }, 1000);
+    } catch {
+      setErrorSede('Error de conexión al guardar la sede.');
+    } finally {
+      setGuardandoSede(false);
+    }
   };
+
+  const alternarEstadoSede = async (sede: SedeOperativaConConteo) => {
+    const nuevoEstado = sede.estado === 'activa' ? 'suspendida' : 'activa';
+    const res = await fetch(`/api/v1/admin/sedes/${sede.id}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ estado: nuevoEstado }),
+    });
+    if (res.ok) {
+      await cargarSedesYCuentas();
+    }
+  };
+
+  const abrirModalNuevaCuenta = () => {
+    setCuentaEditando(null);
+    setCuentaNombre('');
+    setCuentaEmail('');
+    setCuentaRol('admin_sede');
+    setCuentaSedeId(sedes[0]?.id ?? 'sede-huamanga-01');
+    setCuentaEstado('activo');
+    setCuentaPassword('');
+    setErrorCuenta(null);
+    setModalCuentaAbierto(true);
+  };
+
+  const abrirModalEditarCuenta = (c: CuentaSistemaResumen) => {
+    setCuentaEditando(c);
+    setCuentaNombre(c.nombre);
+    setCuentaEmail(c.email);
+    setCuentaRol(
+      c.rol === 'superadmin' || c.rol === 'admin' ? 'superadmin' : 'admin_sede'
+    );
+    setCuentaSedeId(c.sedeId ?? sedes[0]?.id ?? 'sede-huamanga-01');
+    setCuentaEstado(c.estado);
+    setCuentaPassword('');
+    setErrorCuenta(null);
+    setModalCuentaAbierto(true);
+  };
+
+  const guardarCuentaSistema = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorCuenta(null);
+    setGuardandoCuenta(true);
+    try {
+      if (cuentaEditando) {
+        const payload: Record<string, unknown> = {
+          nombre: cuentaNombre.trim(),
+          estado: cuentaEstado,
+          ...(cuentaPassword.trim() ? { password: cuentaPassword } : {}),
+        };
+        if (cuentaEditando.rol !== 'propietario') {
+          payload.rol = cuentaRol;
+          payload.sedeId = cuentaRol === 'admin_sede' ? cuentaSedeId : null;
+        }
+        const res = await fetch(`/api/v1/admin/cuentas/${cuentaEditando.id}`, {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as { error?: { mensaje?: string } };
+        if (!res.ok) {
+          setErrorCuenta(data.error?.mensaje ?? 'No se pudo actualizar la cuenta.');
+          return;
+        }
+        setMsgCuentaGlobal(`Cuenta ${cuentaEditando.email} actualizada.`);
+      } else {
+        const res = await fetch('/api/v1/admin/cuentas', {
+          method: 'POST',
+          credentials: 'include',
+          headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            nombre: cuentaNombre.trim(),
+            email: cuentaEmail.trim(),
+            password: cuentaPassword,
+            rol: cuentaRol,
+            sedeId: cuentaRol === 'admin_sede' ? cuentaSedeId : null,
+          }),
+        });
+        const data = (await res.json()) as { error?: { mensaje?: string } };
+        if (!res.ok) {
+          setErrorCuenta(data.error?.mensaje ?? 'No se pudo crear la cuenta.');
+          return;
+        }
+        setMsgCuentaGlobal(`Cuenta ${cuentaEmail.trim()} creada correctamente.`);
+      }
+      setModalCuentaAbierto(false);
+      await cargarSedesYCuentas();
+    } catch {
+      setErrorCuenta('Error de conexión al guardar la cuenta.');
+    } finally {
+      setGuardandoCuenta(false);
+    }
+  };
+
+  const alternarEstadoCuentaRapido = async (c: CuentaSistemaResumen) => {
+    const nuevoEstado = c.estado === 'activo' ? 'suspendido' : 'activo';
+    const res = await fetch(`/api/v1/admin/cuentas/${c.id}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: obtenerHeadersAuthAdmin({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ estado: nuevoEstado }),
+    });
+    if (res.ok) {
+      setMsgCuentaGlobal(
+        `${c.email} fue marcado como ${nuevoEstado}.`
+      );
+      await cargarSedesYCuentas();
+    }
+  };
+
+  const cuentasFiltradas = useMemo(() => {
+    const q = busquedaCuentas.trim().toLowerCase();
+    return cuentas.filter((c) => {
+      const okRol =
+        filtroRolCuenta === 'todos' ||
+        (filtroRolCuenta === 'superadmin'
+          ? c.rol === 'superadmin' || c.rol === 'admin'
+          : c.rol === filtroRolCuenta);
+      const okQ =
+        q === '' ||
+        c.nombre.toLowerCase().includes(q) ||
+        c.email.toLowerCase().includes(q) ||
+        (c.localNombre ?? '').toLowerCase().includes(q) ||
+        (c.sedeNombre ?? '').toLowerCase().includes(q);
+      return okRol && okQ;
+    });
+  }, [cuentas, busquedaCuentas, filtroRolCuenta]);
 
   const formatearPresupuestoLimpio = (rango: number, precio: number) => {
     const etiqueta =
@@ -576,26 +834,37 @@ export function PanelAdminView({
                   </div>
 
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                    <span className="text-xs font-semibold text-[#0B1226]">
+                    <span className="text-xs font-semibold tabular-nums text-[#0B1226]">
                       {s.negociosCount} negocios en jurisdicción
                     </span>
-                    {s.id === 'sede-huamanga-01' ? (
-                      <Link
-                        href="/admin-sede"
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Supervisar sede
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setPestanaActiva('negocios')}
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
-                      >
-                        Ver negocios
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {s.id !== 'sede-huamanga-01' && (
+                        <button
+                          type="button"
+                          onClick={() => void alternarEstadoSede(s)}
+                          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+                        >
+                          {s.estado === 'activa' ? 'Suspender' : 'Activar'}
+                        </button>
+                      )}
+                      {s.id === 'sede-huamanga-01' ? (
+                        <Link
+                          href="/admin-sede"
+                          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Supervisar sede
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPestanaActiva('negocios')}
+                          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
+                        >
+                          Ver negocios
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1004,48 +1273,184 @@ export function PanelAdminView({
         {/* ========================================================================= */}
         {pestanaActiva === 'administradores' && (
           <div className="space-y-5">
-            <div>
-              <h2 className="font-display text-xl font-bold text-[#0B1226]">
-                Cuentas Administrativas y Roles
-              </h2>
-              <p className="text-xs text-[#64748B]">
-                Gestión de privilegios globales y de sedes operativas.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
-                    Super Admin
-                  </span>
-                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#1E56F0]">
-                    Activo
-                  </span>
-                </div>
-                <h3 className="mt-2 font-display text-base font-bold text-[#0B1226]">
-                  admin@jaku.test
-                </h3>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[#0B1226]">
+                  Administradores y Cuentas de Negocios
+                </h2>
                 <p className="text-xs text-[#64748B]">
-                  Alcance: Control global del sistema, gestión de sedes y auditoría completa.
+                  Crea administradores de sede, asigna jurisdicciones, cambia contraseñas o suspende accesos.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={abrirModalNuevaCuenta}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1640B8]"
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo Admin de Sede
+              </button>
+            </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-                    Admin Sede
-                  </span>
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
-                    Activo
-                  </span>
-                </div>
-                <h3 className="mt-2 font-display text-base font-bold text-[#0B1226]">
-                  sede.huamanga@jaku.pe
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  Alcance: Jurisdicción Sede Huamanga Centro y Alrededores.
-                </p>
+            {msgCuentaGlobal && (
+              <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+                <span>{msgCuentaGlobal}</span>
+                <button
+                  type="button"
+                  onClick={() => setMsgCuentaGlobal(null)}
+                  className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Buscar por nombre, correo, sede o negocio..."
+                  value={busquedaCuentas}
+                  onChange={(e) => setBusquedaCuentas(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'todos' as const, label: `Todas (${cuentas.length})` },
+                  {
+                    id: 'superadmin' as const,
+                    label: 'Super Admin',
+                  },
+                  {
+                    id: 'admin_sede' as const,
+                    label: 'Admin de Sede',
+                  },
+                  {
+                    id: 'propietario' as const,
+                    label: 'Propietarios',
+                  },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFiltroRolCuenta(f.id)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
+                      filtroRolCuenta === f.id
+                        ? 'bg-[#1E56F0] text-white'
+                        : 'bg-slate-100 text-[#475569] hover:text-[#0B1226]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Usuario</th>
+                      <th className="px-4 py-3">Rol</th>
+                      <th className="px-4 py-3">Alcance / Negocio</th>
+                      <th className="px-4 py-3">Estado</th>
+                      <th className="px-4 py-3 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {cargandoCuentas ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-4 py-10 text-center text-xs text-slate-500"
+                        >
+                          Cargando cuentas administrativas y propietarios...
+                        </td>
+                      </tr>
+                    ) : cuentasFiltradas.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-4 py-10 text-center text-xs text-slate-500"
+                        >
+                          No hay cuentas que coincidan con el filtro.
+                        </td>
+                      </tr>
+                    ) : (
+                      cuentasFiltradas.map((c) => {
+                        const etiquetaRol =
+                          c.rol === 'superadmin' || c.rol === 'admin'
+                            ? 'Super Admin'
+                            : c.rol === 'admin_sede'
+                              ? 'Admin Sede'
+                              : 'Propietario';
+                        return (
+                          <tr key={c.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-[#0B1226]">{c.nombre}</p>
+                              <p className="text-xs text-[#64748B]">{c.email}</p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  c.rol === 'superadmin' || c.rol === 'admin'
+                                    ? 'bg-blue-50 text-[#1E56F0]'
+                                    : c.rol === 'admin_sede'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {etiquetaRol}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-[#475569]">
+                              {c.rol === 'superadmin' || c.rol === 'admin'
+                                ? 'Control global de JAKU'
+                                : c.rol === 'admin_sede'
+                                  ? c.sedeNombre ?? 'Sede sin asignar'
+                                  : c.localNombre ?? 'Negocio vinculado'}
+                            </td>
+                            <td className="px-4 py-3 text-xs font-semibold">
+                              <span
+                                className={
+                                  c.estado === 'activo'
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-600'
+                                }
+                              >
+                                {c.estado === 'activo' ? 'Activo' : 'Suspendido'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => abrirModalEditarCuenta(c)}
+                                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#1E56F0] hover:bg-blue-50"
+                                >
+                                  Editar / Clave
+                                </button>
+                                {c.id !== perfilAdmin.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void alternarEstadoCuentaRapido(c)}
+                                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
+                                  >
+                                    {c.estado === 'activo' ? 'Suspender' : 'Activar'}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -1083,6 +1488,172 @@ export function PanelAdminView({
       </div>
 
       {/* ========================================================================= */}
+      {/* MODAL PARA CREAR O EDITAR CUENTA DE ADMIN SEDE / PROPIETARIO */}
+      {/* ========================================================================= */}
+      {modalCuentaAbierto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#D5E5FF] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
+                  Super Admin · Cuentas y Roles
+                </span>
+                <h2 className="mt-1 font-display text-xl font-bold text-[#0B1226]">
+                  {cuentaEditando ? 'Editar cuenta' : 'Nuevo Admin de Sede'}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  {cuentaEditando
+                    ? cuentaEditando.email
+                    : 'Crea credenciales de acceso inmediato para una sede operativa.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalCuentaAbierto(false)}
+                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {errorCuenta && (
+              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700">
+                {errorCuenta}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void guardarCuentaSistema(e)} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  Nombre completo
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cuentaNombre}
+                  onChange={(e) => setCuentaNombre(e.target.value)}
+                  placeholder="Ej. Carlos Quispe"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              {!cuentaEditando && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Correo electrónico
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={cuentaEmail}
+                    onChange={(e) => setCuentaEmail(e.target.value)}
+                    placeholder="admin.huanta@jaku.pe"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                  />
+                </div>
+              )}
+
+              {(!cuentaEditando || cuentaEditando.rol !== 'propietario') && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                      Rol administrativo
+                    </label>
+                    <select
+                      value={cuentaRol}
+                      onChange={(e) =>
+                        setCuentaRol(e.target.value as 'admin_sede' | 'superadmin')
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0B1226]"
+                    >
+                      <option value="admin_sede">Administrador de Sede</option>
+                      <option value="superadmin">Super Admin (Global)</option>
+                    </select>
+                  </div>
+
+                  {cuentaRol === 'admin_sede' && (
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                        Sede asignada
+                      </label>
+                      <select
+                        value={cuentaSedeId}
+                        onChange={(e) => setCuentaSedeId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0B1226]"
+                      >
+                        {sedes.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.nombre} ({s.ciudad})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {cuentaEditando && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Estado de la cuenta
+                  </label>
+                  <select
+                    value={cuentaEstado}
+                    onChange={(e) =>
+                      setCuentaEstado(e.target.value as 'activo' | 'suspendido')
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0B1226]"
+                  >
+                    <option value="activo">Activo</option>
+                    <option value="suspendido">Suspendido</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                  {cuentaEditando
+                    ? 'Nueva contraseña (opcional, mín. 8 caracteres)'
+                    : 'Contraseña inicial (mín. 8 caracteres)'}
+                </label>
+                <input
+                  type="password"
+                  required={!cuentaEditando}
+                  minLength={8}
+                  value={cuentaPassword}
+                  onChange={(e) => setCuentaPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setModalCuentaAbierto(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#64748B]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoCuenta}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8] disabled:opacity-60"
+                >
+                  {guardandoCuenta && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {cuentaEditando ? 'Guardar cambios' : 'Crear cuenta'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* MODAL PARA CREAR NUEVA SEDE OPERATIVA (SUPER ADMIN) */}
       {/* ========================================================================= */}
       {modalSedeAbierto && (
@@ -1101,7 +1672,7 @@ export function PanelAdminView({
                   Nueva Sede Operativa
                 </h2>
                 <p className="mt-0.5 text-xs text-[#64748B]">
-                  Crea una nueva jurisdicción de JAKU con su administrador asignado.
+                  Crea una nueva jurisdicción de JAKU y opcionalmente genera su acceso de Admin de Sede.
                 </p>
               </div>
               <button
@@ -1113,13 +1684,18 @@ export function PanelAdminView({
               </button>
             </div>
 
+            {errorSede && (
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700">
+                {errorSede}
+              </div>
+            )}
             {msgSede && (
               <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
                 {msgSede}
               </div>
             )}
 
-            <form onSubmit={manejarCrearNuevaSede} className="mt-4 space-y-3">
+            <form onSubmit={(e) => void manejarCrearNuevaSede(e)} className="mt-4 space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
                   Nombre de la sede
@@ -1175,6 +1751,34 @@ export function PanelAdminView({
                 />
               </div>
 
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Nombre del Admin (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={nuevaSedeAdminNombre}
+                    onChange={(e) => setNuevaSedeAdminNombre(e.target.value)}
+                    placeholder="Admin Huanta"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Contraseña inicial (opcional)
+                  </label>
+                  <input
+                    type="password"
+                    minLength={8}
+                    value={nuevaSedeAdminPass}
+                    onChange={(e) => setNuevaSedeAdminPass(e.target.value)}
+                    placeholder="Mín. 8 caracteres"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#0B1226] outline-none focus:border-[#1E56F0]"
+                  />
+                </div>
+              </div>
+
               <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
@@ -1185,8 +1789,10 @@ export function PanelAdminView({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
+                  disabled={guardandoSede}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8] disabled:opacity-60"
                 >
+                  {guardandoSede && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Guardar y Activar Sede
                 </button>
               </div>

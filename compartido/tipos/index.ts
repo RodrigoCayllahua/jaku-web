@@ -105,12 +105,37 @@ export interface TrabajadorLocal {
   local_id: string;
   usuario_id: string | null;
   nombre: string;
+  dni?: string | null;
   email: string;
   cargo: string;
   rol_negocio: RolNegocio;
   activo: boolean;
   creado: string;
   actualizado: string;
+}
+
+export interface SedeOperativa {
+  id: string;
+  nombre: string;
+  ciudad: string;
+  zona: string;
+  adminEmail: string;
+  estado: 'activa' | 'suspendida';
+  creado: string;
+}
+
+export interface CuentaSistemaResumen {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: RolUsuario;
+  estado: EstadoCuenta;
+  sedeId?: string | null;
+  sedeNombre?: string | null;
+  localId?: string | null;
+  localNombre?: string | null;
+  negocioRol?: RolNegocio | null;
+  creado: string;
 }
 
 export interface AuditoriaLocal {
@@ -142,6 +167,7 @@ export interface PerfilUsuario {
   rol: RolUsuario;
   local_id: string | null;
   negocio_rol: RolNegocio | null;
+  sede_id?: string | null;
   estado: EstadoCuenta;
   acepto_terminos_en: string | null;
   creado: string;

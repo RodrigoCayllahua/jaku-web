@@ -5,7 +5,7 @@ import {
   buscarLocalesCatalogo,
   contarLocalesPorCategoria,
 } from '@/modulos/catalogo/servicio';
-import { ExperienciaPrincipal } from '@/modulos/catalogo/componentes/ExperienciaPrincipal';
+import { PortadaInicio } from '@/modulos/catalogo/componentes/PortadaInicio';
 
 export const revalidate = 60;
 
@@ -23,9 +23,8 @@ export default async function PaginaInicio() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <EncabezadoPrincipal />
       <main className="flex-1">
-        <ExperienciaPrincipal
-          localesIniciales={datosIniciales.locales}
-          hayMasInicial={datosIniciales.hayMas}
+        <PortadaInicio
+          localesDestacados={datosIniciales.locales}
           conteosPorCategoria={conteosPorCategoria}
         />
       </main>
