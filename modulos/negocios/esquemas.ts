@@ -179,6 +179,8 @@ export const esquemaActualizarNegocioPropio = z.object({
   telefono: z.string().trim().max(25).nullable().optional(),
   precio_ref: z.coerce.number().finite().min(1).max(2000).optional(),
   direccion: z.string().trim().min(5).max(200).optional(),
+  lat: z.coerce.number().min(-14).max(-12).optional(),
+  lng: z.coerce.number().min(-75).max(-73).optional(),
   horarios: z
     .array(
       z.object({

@@ -37,7 +37,9 @@ import {
 import {
   NOMBRES_DIAS_CORTOS,
   ORDEN_DIAS_SEMANA,
+  PLAZA_ARMAS_HUAMANGA,
 } from '@/compartido/constantes/huamanga';
+import { SelectorUbicacion } from '@/modulos/mapa/componentes/SelectorUbicacion';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type {
   AuditoriaLocal,
@@ -113,6 +115,8 @@ export function PanelMiNegocioView() {
   const [editDesc, setEditDesc] = useState('');
   const [editTel, setEditTel] = useState('');
   const [editDir, setEditDir] = useState('');
+  const [editLat, setEditLat] = useState<number>(PLAZA_ARMAS_HUAMANGA.lat);
+  const [editLng, setEditLng] = useState<number>(PLAZA_ARMAS_HUAMANGA.lng);
   const [editPrecio, setEditPrecio] = useState('');
   const [editHorarios, setEditHorarios] = useState<
     Array<{ dia: DiaSemana; activo: boolean; abre: string; cierra: string }>
@@ -175,6 +179,8 @@ export function PanelMiNegocioView() {
     setEditDesc(local.descripcion ?? '');
     setEditTel(local.telefono ?? '');
     setEditDir(local.direccion ?? '');
+    setEditLat(local.lat || PLAZA_ARMAS_HUAMANGA.lat);
+    setEditLng(local.lng || PLAZA_ARMAS_HUAMANGA.lng);
     setEditPrecio(String(local.precio_ref));
     setEditHorarios(
       ORDEN_DIAS_SEMANA.map((dia) => {
@@ -316,6 +322,8 @@ export function PanelMiNegocioView() {
           descripcion: editDesc.trim() || null,
           telefono: editTel.trim() || null,
           direccion: editDir.trim(),
+          lat: editLat,
+          lng: editLng,
           precio_ref: Number(editPrecio),
           horarios: editHorarios
             .filter((h) => h.activo)
@@ -1088,7 +1096,31 @@ export function PanelMiNegocioView() {
                   disabled={!esGerencia}
                   value={editDir}
                   onChange={(e) => setEditDir(e.target.value)}
+                  placeholder="Ej: Jr. Bellido 234, Huamanga..."
                   className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-[#0B1226]">
+                  Ubicación exacta del establecimiento en el mapa
+                </label>
+                <SelectorUbicacion
+                  lat={editLat}
+                  lng={editLng}
+                  alCambiar={(nuevaLat, nuevaLng) => {
+                    if (esGerencia) {
+                      setEditLat(nuevaLat);
+                      setEditLng(nuevaLng);
+                    }
+                  }}
+                  alSugerirDireccion={(dir) => {
+                    if (esGerencia) {
+                      setEditDir(dir);
+                    }
+                  }}
+                  direccionActual={editDir}
+                  alturaClase="h-72"
                 />
               </div>
 

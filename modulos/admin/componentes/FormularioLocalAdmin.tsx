@@ -357,30 +357,10 @@ export function FormularioLocalAdmin({
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-700">
-              Ubicación en Huamanga (haz clic o arrastra el pin)
-            </label>
-            <div className="flex gap-2 text-xs">
-              <input
-                type="number"
-                step="0.000001"
-                value={lat}
-                onChange={(e) => setLat(Number(e.target.value))}
-                className="w-28 rounded-lg border border-slate-300 px-2 py-1 text-slate-800"
-                aria-label="Latitud"
-              />
-              <input
-                type="number"
-                step="0.000001"
-                value={lng}
-                onChange={(e) => setLng(Number(e.target.value))}
-                className="w-28 rounded-lg border border-slate-300 px-2 py-1 text-slate-800"
-                aria-label="Longitud"
-              />
-            </div>
-          </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700">
+            Ubicación en el mapa de Huamanga
+          </label>
           <SelectorUbicacion
             lat={lat}
             lng={lng}
@@ -388,6 +368,9 @@ export function FormularioLocalAdmin({
               setLat(nuevaLat);
               setLng(nuevaLng);
             }}
+            alSugerirDireccion={(dir) => setDireccion(dir)}
+            direccionActual={direccion}
+            alturaClase="h-80"
           />
         </div>
 

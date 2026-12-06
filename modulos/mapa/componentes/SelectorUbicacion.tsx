@@ -2,10 +2,13 @@
 
 import dynamic from 'next/dynamic';
 
-interface PropiedadesSelectorUbicacion {
+export interface PropiedadesSelectorUbicacion {
   lat: number;
   lng: number;
   alCambiar: (lat: number, lng: number) => void;
+  alSugerirDireccion?: (direccion: string) => void;
+  direccionActual?: string;
+  alturaClase?: string;
 }
 
 const SelectorUbicacionDinamico = dynamic(
@@ -13,8 +16,9 @@ const SelectorUbicacionDinamico = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-64 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs font-medium text-slate-500">
-        Cargando selector de mapa...
+      <div className="flex h-80 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-[#1E56F0]" />
+        <span>Cargando mapa interactivo de Huamanga...</span>
       </div>
     ),
   }

@@ -257,7 +257,7 @@ export function FormularioRegistroNegocio() {
         <div>
           <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#0B1226]">
             <MapPin className="h-4 w-4 text-[#FF7A59]" />
-            Marca la ubicación exacta en el mapa de Huamanga
+            Ubicación exacta del local en el mapa de Huamanga
           </p>
           <SelectorUbicacion
             lat={lat}
@@ -266,6 +266,9 @@ export function FormularioRegistroNegocio() {
               setLat(nuevaLat);
               setLng(nuevaLng);
             }}
+            alSugerirDireccion={(dir) => setDireccion(dir)}
+            direccionActual={direccion}
+            alturaClase="h-80"
           />
         </div>
       </div>

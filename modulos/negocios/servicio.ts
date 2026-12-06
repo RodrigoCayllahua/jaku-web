@@ -1288,6 +1288,9 @@ export async function actualizarDatosNegocioPropio(
   if (datos.descripcion !== undefined) campos.descripcion = datos.descripcion;
   if (datos.telefono !== undefined) campos.telefono = datos.telefono;
   if (datos.direccion !== undefined) campos.direccion = datos.direccion;
+  if (datos.lat !== undefined && datos.lng !== undefined) {
+    campos.ubicacion = `SRID=4326;POINT(${datos.lng} ${datos.lat})`;
+  }
   if (datos.precio_ref !== undefined) {
     campos.precio_ref = datos.precio_ref;
     campos.rango = calcularRangoPresupuesto(datos.precio_ref);
