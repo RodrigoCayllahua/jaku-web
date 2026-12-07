@@ -14,6 +14,7 @@ import {
   listarProductosLocal,
   listarReelsLocal,
 } from '@/modulos/negocios/servicio';
+import { obtenerDisponibilidadPublicaLocal } from '@/modulos/negocios/servicioOperativo';
 
 interface FilaLocalCruda {
   id: string;
@@ -44,11 +45,12 @@ export async function obtenerLocalVerificadoPorSlug(
   if (!tieneSupabasePublico()) {
     const mock = obtenerLocalVerificadoPorSlugMock(slug);
     if (!mock) return null;
-    const [productos, reels] = await Promise.all([
+    const [productos, reels, disponibilidad] = await Promise.all([
       listarProductosLocal(mock.id, true),
       listarReelsLocal(mock.id, true),
+      obtenerDisponibilidadPublicaLocal(mock.id, mock.categoria),
     ]);
-    return { ...mock, productos, reels };
+    return { ...mock, productos, reels, disponibilidad };
   }
 
   const supabase = await crearClienteSupabaseServidor();
@@ -98,9 +100,10 @@ export async function obtenerLocalVerificadoPorSlug(
     }))
     .sort((a, b) => a.dia - b.dia);
 
-  const [productos, reels] = await Promise.all([
+  const [productos, reels, disponibilidad] = await Promise.all([
     listarProductosLocal(fila.id, true),
     listarReelsLocal(fila.id, true),
+    obtenerDisponibilidadPublicaLocal(fila.id, fila.categoria),
   ]);
 
   return {
@@ -121,5 +124,6 @@ export async function obtenerLocalVerificadoPorSlug(
     horarios: horariosOrdenados,
     productos,
     reels,
+    disponibilidad,
   };
 }

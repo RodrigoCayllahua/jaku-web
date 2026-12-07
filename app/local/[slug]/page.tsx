@@ -7,7 +7,7 @@ import {
 import { DetalleLocalView } from '@/modulos/locales/componentes/DetalleLocalView';
 import { obtenerLocalVerificadoPorSlug } from '@/modulos/locales/servicio';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -43,15 +43,17 @@ export async function generateMetadata({
 
 export default async function PaginaDetalleLocal({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ mesa?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, { mesa }] = await Promise.all([params, searchParams]);
   const local = await obtenerLocalVerificadoPorSlug(slug);
 
   if (!local) {
     notFound();
   }
 
-  return <DetalleLocalView local={local} />;
+  return <DetalleLocalView local={local} mesaActual={mesa ?? null} />;
 }

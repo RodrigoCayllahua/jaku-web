@@ -23,6 +23,8 @@ export const BUCKET_FOTOS_LOCALES = 'fotos-locales';
 
 export const MAX_TAMANO_FOTO_BYTES = 5 * 1024 * 1024;
 
+export const MAX_FOTOS_LOCAL = 8;
+
 export const CATEGORIAS_LOCAL = [
   'Restaurante',
   'Pollería',

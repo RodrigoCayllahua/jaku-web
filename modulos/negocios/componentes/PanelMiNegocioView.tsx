@@ -17,7 +17,9 @@ import { Logo } from '@/compartido/componentes/Logo';
 import {
   BadgeCheck,
   Building2,
+  Camera,
   ClipboardList,
+  Clock,
   Edit3,
   ExternalLink,
   Eye,
@@ -26,9 +28,11 @@ import {
   Flame,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
   Loader2,
   LogOut,
   Plus,
+  Receipt,
   Save,
   Search,
   Sparkles,
@@ -39,6 +43,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  MAX_FOTOS_LOCAL,
   NOMBRES_DIAS_CORTOS,
   ORDEN_DIAS_SEMANA,
   PLAZA_ARMAS_HUAMANGA,
@@ -46,25 +51,44 @@ import {
 import { SelectorUbicacion } from '@/modulos/mapa/componentes/SelectorUbicacion';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type {
+  AsistenciaTrabajadorLocal,
   AuditoriaLocal,
+  CajaDiariaLocal,
+  CodigoQrJaku,
+  ConfigOperativaLocal,
   DiaSemana,
+  MesaLocal,
   ModuloAuditoriaLocal,
   PerfilUsuario,
   ProductoLocal,
   ReelLocal,
+  ReservaLocal,
   RolNegocio,
   TipoProductoLocal,
   TipoReelLocal,
   TrabajadorLocal,
+  VentaLocal,
 } from '@/compartido/tipos';
 import { formatearMoneda } from '@/compartido/utilidades/formato';
 import { formatearHoraCorta } from '@/compartido/utilidades/horario';
+import {
+  usaMesasYReservas,
+  usaVentasPos,
+} from '@/compartido/utilidades/modulosNegocio';
 import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
+import { SeccionAsistenciaEquipo } from '@/modulos/negocios/componentes/SeccionAsistenciaEquipo';
+import { SeccionFotosLocal } from '@/modulos/negocios/componentes/SeccionFotosLocal';
+import { SeccionMesasYReservas } from '@/modulos/negocios/componentes/SeccionMesasYReservas';
+import { SeccionVentasYCaja } from '@/modulos/negocios/componentes/SeccionVentasYCaja';
 
 type SeccionPanel =
   | 'resumen'
+  | 'fotos'
   | 'catalogo'
   | 'reels'
+  | 'mesas'
+  | 'ventas'
+  | 'asistencia'
   | 'trabajadores'
   | 'auditoria';
 
@@ -76,6 +100,17 @@ interface ResumenNegocioPayload {
   reels: ReelLocal[];
   trabajadores: TrabajadorLocal[];
   auditoria: AuditoriaLocal[];
+  operativo: {
+    config: ConfigOperativaLocal;
+    mesas: MesaLocal[];
+  };
+  reservas: ReservaLocal[];
+  qrs: CodigoQrJaku[];
+  ventasData: {
+    ventas: VentaLocal[];
+    cajas: CajaDiariaLocal[];
+  };
+  asistencia: AsistenciaTrabajadorLocal[];
 }
 
 const ETIQUETAS_TIPO_PRODUCTO: Record<TipoProductoLocal, string> = {
@@ -117,8 +152,12 @@ export function PanelMiNegocioView() {
   // Estado del workspace sincronizado con URL (?sec=...) para permitir Atrás
   const secParam = searchParams.get('sec');
   const seccion: SeccionPanel =
+    secParam === 'fotos' ||
     secParam === 'catalogo' ||
     secParam === 'reels' ||
+    secParam === 'mesas' ||
+    secParam === 'ventas' ||
+    secParam === 'asistencia' ||
     secParam === 'trabajadores' ||
     secParam === 'auditoria'
       ? secParam
@@ -894,26 +933,64 @@ export function PanelMiNegocioView() {
 
   const esGerencia =
     datos.rolNegocio === 'propietario' || datos.rolNegocio === 'gerente';
+  const conMesas = usaMesasYReservas(datos.local.categoria);
+  const conPos = usaVentasPos(datos.local.categoria);
+  const reservasPendientes = datos.reservas.filter(
+    (r) => r.estado === 'pendiente'
+  ).length;
+  const qrsCanjeados = datos.qrs.filter((q) => q.estado === 'canjeado').length;
+  const ventasCompletadas = datos.ventasData.ventas.filter(
+    (v) => v.estado === 'completada'
+  );
 
   const itemsMenu: Array<{
     id: SeccionPanel;
     label: string;
     icono: typeof LayoutDashboard;
-    badge?: number;
+    badge?: number | string;
     oculto?: boolean;
   }> = [
     { id: 'resumen', label: 'Resumen y ficha', icono: LayoutDashboard },
     {
+      id: 'fotos',
+      label: 'Galería de fotos',
+      icono: Camera,
+      badge: `${datos.local.fotos.length}/${MAX_FOTOS_LOCAL}`,
+    },
+    {
       id: 'catalogo',
-      label: 'Catálogo y Tops',
+      label: 'Carta y Tops',
       icono: Utensils,
       badge: datos.productos.length,
     },
     {
       id: 'reels',
-      label: 'Reels y Ofertas',
+      label: 'Reels y Ofertas QR',
       icono: Film,
       badge: datos.reels.filter((r) => r.activo).length,
+    },
+    {
+      id: 'mesas',
+      label: 'Mesas y Reservas',
+      icono: LayoutGrid,
+      badge:
+        reservasPendientes > 0
+          ? `${reservasPendientes} pend.`
+          : datos.operativo.mesas.length,
+      oculto: !conMesas,
+    },
+    {
+      id: 'ventas',
+      label: 'Ventas y Caja',
+      icono: Receipt,
+      badge: ventasCompletadas.length,
+      oculto: !conPos,
+    },
+    {
+      id: 'asistencia',
+      label: 'Horarios equipo',
+      icono: Clock,
+      badge: datos.asistencia.filter((a) => a.estado === 'en_turno').length,
     },
     {
       id: 'trabajadores',
@@ -1070,22 +1147,67 @@ export function PanelMiNegocioView() {
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {[
-                { label: 'Vistas de ficha', valor: datos.local.metricas.vistas },
-                { label: 'Clics Cómo llegar', valor: datos.local.metricas.comoLlegar },
                 {
-                  label: 'Platillos / Servicios',
-                  valor: datos.productos.length,
+                  label: 'Fotos subidas',
+                  valor: `${datos.local.fotos.length}/${MAX_FOTOS_LOCAL}`,
+                  destacado: false,
+                },
+                {
+                  label: 'Carta / Estrella',
+                  valor: `${datos.productos.length} (${
+                    datos.productos.filter((p) => p.es_top).length
+                  }★)`,
+                  destacado: false,
+                },
+                {
+                  label: 'Clientes Jaku QR',
+                  valor: qrsCanjeados,
+                  destacado: true,
+                },
+                {
+                  label: 'Ventas registradas',
+                  valor: ventasCompletadas.length,
+                  destacado: false,
+                },
+                {
+                  label: 'Vistas de ficha',
+                  valor: datos.local.metricas.vistas,
+                  destacado: false,
+                },
+                {
+                  label: 'Clics Cómo llegar',
+                  valor: datos.local.metricas.comoLlegar,
+                  destacado: false,
                 },
                 {
                   label: 'Reels / Ofertas activas',
                   valor: datos.reels.filter((r) => r.activo).length,
+                  destacado: false,
+                },
+                {
+                  label: conMesas ? 'Mesas libres ahora' : 'Reservas Jaku',
+                  valor: conMesas
+                    ? datos.operativo.config.local_lleno
+                      ? 'Lleno'
+                      : `${
+                          datos.operativo.mesas.filter((m) => m.estado === 'libre')
+                            .length
+                        }/${datos.operativo.mesas.length}`
+                    : datos.reservas.length,
+                  destacado: false,
                 },
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-2xl border border-slate-200 bg-white p-4"
+                  className={`rounded-2xl border p-4 ${
+                    stat.destacado
+                      ? 'border-[#FF5A0F]/40 bg-[#FFF3EF]/60'
+                      : 'border-slate-200 bg-white'
+                  }`}
                 >
-                  <p className="text-xs font-medium text-[#64748B]">{stat.label}</p>
+                  <p className="text-xs font-medium text-[#64748B]">
+                    {stat.label}
+                  </p>
                   <p className="mt-1 font-display text-2xl font-extrabold tabular-nums text-[#0B1226]">
                     {stat.valor}
                   </p>
@@ -1296,6 +1418,20 @@ export function PanelMiNegocioView() {
               )}
             </form>
           </div>
+        )}
+
+        {/* SECCIÓN: GALERÍA DE FOTOS DEL ESTABLECIMIENTO */}
+        {seccion === 'fotos' && (
+          <SeccionFotosLocal
+            fotosIniciales={datos.local.fotos}
+            puedeEditar={
+              datos.rolNegocio === 'propietario' ||
+              datos.rolNegocio === 'gerente' ||
+              datos.rolNegocio === 'editor_catalogo'
+            }
+            obtenerHeadersAuth={obtenerHeadersAuth}
+            onActualizado={cargarResumen}
+          />
         )}
 
         {/* SECCIÓN 2: CATÁLOGO DE PLATILLOS, SERVICIOS Y TOPS */}
@@ -2173,6 +2309,42 @@ export function PanelMiNegocioView() {
           </div>
         )}
 
+        {/* SECCIÓN: MESAS EN VIVO, QR Y RESERVAS */}
+        {seccion === 'mesas' && conMesas && (
+          <SeccionMesasYReservas
+            slugLocal={datos.local.slug}
+            nombreLocal={datos.local.nombre}
+            operativoInicial={datos.operativo}
+            reservasIniciales={datos.reservas}
+            qrsIniciales={datos.qrs}
+            obtenerHeadersAuth={obtenerHeadersAuth}
+            onActualizado={cargarResumen}
+          />
+        )}
+
+        {/* SECCIÓN: VENTAS (POS RÁPIDO), QR DESCUENTO Y CAJA DIARIA */}
+        {seccion === 'ventas' && conPos && (
+          <SeccionVentasYCaja
+            productos={datos.productos}
+            mesas={datos.operativo.mesas}
+            usaMesas={conMesas}
+            ventasIniciales={datos.ventasData.ventas}
+            cajasIniciales={datos.ventasData.cajas}
+            obtenerHeadersAuth={obtenerHeadersAuth}
+            onActualizado={cargarResumen}
+          />
+        )}
+
+        {/* SECCIÓN: CONTROL DE HORARIOS Y ASISTENCIA DEL EQUIPO */}
+        {seccion === 'asistencia' && (
+          <SeccionAsistenciaEquipo
+            trabajadores={datos.trabajadores}
+            asistenciaInicial={datos.asistencia}
+            obtenerHeadersAuth={obtenerHeadersAuth}
+            onActualizado={cargarResumen}
+          />
+        )}
+
         {/* SECCIÓN 5: AUDITORÍA PROPIA DEL NEGOCIO */}
         {seccion === 'auditoria' && (
           <div className="space-y-4">
@@ -2198,8 +2370,15 @@ export function PanelMiNegocioView() {
                 className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold"
               >
                 <option value="todos">Todos los módulos</option>
+                <option value="fotos">Galería de fotos</option>
                 <option value="catalogo">Catálogo</option>
                 <option value="reels">Reels y Ofertas</option>
+                <option value="mesas">Mesas</option>
+                <option value="reservas">Reservas</option>
+                <option value="qr">Códigos QR</option>
+                <option value="ventas">Ventas POS</option>
+                <option value="caja">Caja diaria</option>
+                <option value="asistencia">Horarios equipo</option>
                 <option value="trabajadores">Trabajadores</option>
                 <option value="negocio">Datos del negocio</option>
                 <option value="acceso">Accesos</option>

@@ -233,3 +233,133 @@ export const esquemaRegistroNuevoNegocio = z.object({
   message: 'Las contraseñas no coinciden.',
   path: ['confirmarPassword'],
 });
+
+// ============================================================================
+// ESQUEMAS OPERATIVOS: FOTOS, MESAS, RESERVAS, QR PROMOS, VENTAS, CAJA Y HORARIO
+// ============================================================================
+
+export const esquemaActualizarFotosNegocio = z.object({
+  fotos: z
+    .array(
+      z.object({
+        url: z
+          .string()
+          .trim()
+          .refine(
+            (u) =>
+              u.startsWith('https://') ||
+              u.startsWith('http://') ||
+              u.startsWith('data:image/'),
+            { message: 'URL de foto inválida.' }
+          ),
+        orden: z.coerce.number().int().min(0).max(50).optional(),
+      })
+    )
+    .max(8, 'Puedes subir hasta 8 fotos del establecimiento.'),
+});
+
+export const esquemaCrearMesaLocal = z.object({
+  numero: z.string().trim().min(1, 'Indica el nombre o número de mesa.').max(30),
+  capacidad: z.coerce.number().int().min(1).max(30).default(4),
+  zona: z.string().trim().max(40).nullable().optional(),
+});
+
+export const esquemaActualizarMesaLocal = z.object({
+  mesaId: z.string().min(1).optional(),
+  numero: z.string().trim().min(1).max(30).optional(),
+  capacidad: z.coerce.number().int().min(1).max(30).optional(),
+  zona: z.string().trim().max(40).nullable().optional(),
+  estado: z.enum(['libre', 'ocupada', 'reservada']).optional(),
+  local_lleno: z.boolean().optional(),
+  acepta_reservas: z.boolean().optional(),
+  mensaje_estado: z.string().trim().max(120).nullable().optional(),
+});
+
+export const esquemaCrearReservaPublica = z.object({
+  cliente_nombre: z
+    .string()
+    .trim()
+    .min(2, 'Ingresa tu nombre completo.')
+    .max(80),
+  cliente_telefono: z
+    .string()
+    .trim()
+    .min(6, 'Ingresa un número de contacto válido.')
+    .max(20),
+  personas: z.coerce.number().int().min(1).max(20).default(2),
+  fecha_hora: z.string().trim().min(8, 'Elige la fecha y hora de tu reserva.'),
+  notas: z.string().trim().max(240).nullable().optional(),
+});
+
+export const esquemaActualizarReservaLocal = z.object({
+  reservaId: z.string().min(1),
+  estado: z.enum(['pendiente', 'confirmada', 'llego', 'no_asistio', 'cancelada']),
+  mesa_id: z.string().nullable().optional(),
+});
+
+export const esquemaGenerarQrPromoPublico = z.object({
+  reel_id: z.string().min(1, 'Promoción inválida.'),
+  cliente_nombre: z
+    .string()
+    .trim()
+    .min(2, 'Ingresa tu nombre para emitir el QR.')
+    .max(80),
+  cliente_telefono: z.string().trim().max(20).nullable().optional(),
+});
+
+export const esquemaValidarOCanjearQr = z.object({
+  codigo: z.string().trim().min(4, 'Ingresa o escanea un código QR válido.').max(120),
+  accion: z.enum(['verificar', 'canjear']).default('verificar'),
+});
+
+export const esquemaRegistrarVentaLocal = z.object({
+  accion: z.enum(['venta', 'abrir_caja', 'cerrar_caja']).default('venta'),
+  items: z
+    .array(
+      z.object({
+        producto_id: z.string().nullable().optional(),
+        nombre: z.string().trim().min(1).max(120),
+        cantidad: z.coerce.number().int().min(1).max(99),
+        precio_unitario: z.coerce.number().finite().min(0).max(10000),
+      })
+    )
+    .optional(),
+  descuento_extra: z.coerce.number().finite().min(0).max(10000).default(0),
+  metodo_pago: z.enum(['efectivo', 'yape', 'plin', 'tarjeta']).default('efectivo'),
+  origen: z.enum(['mostrador', 'jaku_qr']).default('mostrador'),
+  codigo_qr: z.string().trim().nullable().optional(),
+  mesa_id: z.string().nullable().optional(),
+  cliente_nombre: z.string().trim().max(80).nullable().optional(),
+  monto_inicial: z.coerce.number().finite().min(0).max(50000).optional(),
+  monto_cierre_reportado: z.coerce.number().finite().min(0).max(100000).optional(),
+  notas: z.string().trim().max(200).nullable().optional(),
+});
+
+export const esquemaAsistenciaTrabajador = z.object({
+  trabajador_id: z.string().min(1, 'Selecciona al trabajador.'),
+  accion: z.enum(['entrada', 'salida']),
+});
+
+export type EntradaActualizarFotosNegocio = z.infer<
+  typeof esquemaActualizarFotosNegocio
+>;
+export type EntradaCrearMesaLocal = z.infer<typeof esquemaCrearMesaLocal>;
+export type EntradaActualizarMesaLocal = z.infer<
+  typeof esquemaActualizarMesaLocal
+>;
+export type EntradaCrearReservaPublica = z.infer<
+  typeof esquemaCrearReservaPublica
+>;
+export type EntradaActualizarReservaLocal = z.infer<
+  typeof esquemaActualizarReservaLocal
+>;
+export type EntradaGenerarQrPromoPublico = z.infer<
+  typeof esquemaGenerarQrPromoPublico
+>;
+export type EntradaValidarOCanjearQr = z.infer<typeof esquemaValidarOCanjearQr>;
+export type EntradaRegistrarVentaLocal = z.infer<
+  typeof esquemaRegistrarVentaLocal
+>;
+export type EntradaAsistenciaTrabajador = z.infer<
+  typeof esquemaAsistenciaTrabajador
+>;

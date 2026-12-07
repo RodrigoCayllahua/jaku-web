@@ -12,6 +12,13 @@ import {
   puedeGestionarTrabajadores,
   verificarAccesoNegocio,
 } from '@/modulos/negocios/servicio';
+import {
+  listarAsistenciaLocal,
+  listarQrsLocal,
+  listarReservasLocal,
+  obtenerOperativoLocal,
+  obtenerVentasYCajaLocal,
+} from '@/modulos/negocios/servicioOperativo';
 
 export async function GET() {
   const auth = await verificarAccesoNegocio();
@@ -20,7 +27,17 @@ export async function GET() {
   }
 
   const { contexto } = auth;
-  const [local, productos, reels, trabajadores, auditoria] = await Promise.all([
+  const [
+    local,
+    productos,
+    reels,
+    trabajadores,
+    auditoria,
+    reservas,
+    qrs,
+    ventasData,
+    asistencia,
+  ] = await Promise.all([
     obtenerLocalAdminPorId(contexto.localId),
     listarProductosLocal(contexto.localId, false),
     listarReelsLocal(contexto.localId, false),
@@ -28,6 +45,10 @@ export async function GET() {
       ? listarTrabajadoresLocal(contexto.localId)
       : Promise.resolve([]),
     listarAuditoriaLocal(contexto.localId),
+    listarReservasLocal(contexto.localId),
+    listarQrsLocal(contexto.localId),
+    obtenerVentasYCajaLocal(contexto.localId),
+    listarAsistenciaLocal(contexto.localId),
   ]);
 
   if (!local) {
@@ -38,6 +59,11 @@ export async function GET() {
     );
   }
 
+  const operativo = await obtenerOperativoLocal(
+    contexto.localId,
+    local.categoria
+  );
+
   return respuestaExitoApi(
     {
       perfil: contexto.perfil,
@@ -47,6 +73,11 @@ export async function GET() {
       reels,
       trabajadores,
       auditoria,
+      operativo,
+      reservas,
+      qrs,
+      ventasData,
+      asistencia,
     },
     200
   );

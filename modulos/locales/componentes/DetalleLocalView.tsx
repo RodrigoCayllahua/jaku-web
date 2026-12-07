@@ -26,15 +26,17 @@ import { BotonFavorito } from '@/modulos/cuentas/componentes/BotonFavorito';
 import { MapaDetalle } from '@/modulos/mapa/componentes/MapaDetalle';
 import { BotonComoLlegar } from '@/modulos/locales/componentes/BotonComoLlegar';
 import { BotonCompartirWhatsApp } from '@/modulos/locales/componentes/BotonCompartirWhatsApp';
+import { BloqueReservaLocal } from '@/modulos/locales/componentes/BloqueReservaLocal';
 import { GaleriaFotos } from '@/modulos/locales/componentes/GaleriaFotos';
 import { RastreadorVista } from '@/modulos/locales/componentes/RastreadorVista';
 import { SeccionReelsYCatalogo } from '@/modulos/locales/componentes/SeccionReelsYCatalogo';
 
 interface PropiedadesDetalleLocal {
   local: LocalDetalle;
+  mesaActual?: string | null;
 }
 
-export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
+export function DetalleLocalView({ local, mesaActual }: PropiedadesDetalleLocal) {
   const estadoHorario = evaluarEstadoHorarioHoy(local.horarios);
   const simboloRango = formatearRangoSimbolo(local.rango);
   const etiquetaRango = obtenerEtiquetaRango(local.rango);
@@ -163,10 +165,19 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
           </div>
         </section>
 
+        <BloqueReservaLocal
+          localId={local.id}
+          nombreLocal={local.nombre}
+          telefono={local.telefono}
+          disponibilidad={local.disponibilidad}
+        />
+
         <SeccionReelsYCatalogo
+          localId={local.id}
           nombreLocal={local.nombre}
           productos={local.productos ?? []}
           reels={local.reels ?? []}
+          mesaActual={mesaActual}
         />
 
         <div className="grid gap-6 md:grid-cols-2">

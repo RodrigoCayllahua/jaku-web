@@ -30,12 +30,24 @@ import type {
   EntradaActualizarLocalAdmin,
   EntradaCrearLocalAdmin,
 } from '@/modulos/admin/esquemas';
+import { obtenerMetricasOperativasNegocio } from '@/modulos/negocios/servicioOperativo';
 
 export interface LocalAdminConMetricas extends LocalDetalle {
   metricas: {
     vistas: number;
     comoLlegar: number;
     compartidos: number;
+    fotosSubidas?: number;
+    productosCount?: number;
+    topsCount?: number;
+    reelsCount?: number;
+    qrGenerados?: number;
+    qrCanjeados?: number;
+    reservasTotal?: number;
+    reservasLlegaron?: number;
+    ventasCount?: number;
+    ventasJakuCount?: number;
+    ingresosTotales?: number;
   };
 }
 
@@ -258,9 +270,34 @@ function mapearLocalAdmin(fila: FilaAdminLocal): LocalAdminConMetricas {
   };
 }
 
+async function enriquecerConMetricasOperativas(
+  local: LocalAdminConMetricas
+): Promise<LocalAdminConMetricas> {
+  try {
+    const op = await obtenerMetricasOperativasNegocio(local.id);
+    return {
+      ...local,
+      metricas: {
+        ...local.metricas,
+        fotosSubidas: local.fotos.length,
+        ...op,
+      },
+    };
+  } catch {
+    return {
+      ...local,
+      metricas: {
+        ...local.metricas,
+        fotosSubidas: local.fotos.length,
+      },
+    };
+  }
+}
+
 export async function listarLocalesAdmin(): Promise<LocalAdminConMetricas[]> {
   if (!tieneSupabaseAdmin()) {
-    return listarLocalesAdminMock();
+    const mocks = listarLocalesAdminMock();
+    return Promise.all(mocks.map(enriquecerConMetricasOperativas));
   }
 
   const supabase = crearClienteSupabaseAdmin();
@@ -292,14 +329,18 @@ export async function listarLocalesAdmin(): Promise<LocalAdminConMetricas[]> {
     throw new Error(`Error al listar locales: ${error.message}`);
   }
 
-  return ((data ?? []) as unknown as FilaAdminLocal[]).map(mapearLocalAdmin);
+  const mapeados = ((data ?? []) as unknown as FilaAdminLocal[]).map(
+    mapearLocalAdmin
+  );
+  return Promise.all(mapeados.map(enriquecerConMetricasOperativas));
 }
 
 export async function obtenerLocalAdminPorId(
   id: string
 ): Promise<LocalAdminConMetricas | null> {
   if (!tieneSupabaseAdmin()) {
-    return obtenerLocalAdminPorIdMock(id);
+    const mock = obtenerLocalAdminPorIdMock(id);
+    return mock ? enriquecerConMetricasOperativas(mock) : null;
   }
 
   const supabase = crearClienteSupabaseAdmin();
@@ -332,7 +373,9 @@ export async function obtenerLocalAdminPorId(
     return null;
   }
 
-  return mapearLocalAdmin(data as unknown as FilaAdminLocal);
+  return enriquecerConMetricasOperativas(
+    mapearLocalAdmin(data as unknown as FilaAdminLocal)
+  );
 }
 
 export async function crearLocalAdmin(

@@ -38,14 +38,23 @@ export type ModuloAuditoriaLocal =
   | 'reels'
   | 'trabajadores'
   | 'negocio'
-  | 'acceso';
+  | 'acceso'
+  | 'fotos'
+  | 'mesas'
+  | 'reservas'
+  | 'ventas'
+  | 'caja'
+  | 'asistencia'
+  | 'qr';
 
 export type AccionAuditoriaLocal =
   | 'crear'
   | 'actualizar'
   | 'eliminar'
   | 'estado'
-  | 'login';
+  | 'login'
+  | 'canjear'
+  | 'anular';
 
 export interface Horario {
   id: string;
@@ -202,6 +211,138 @@ export interface LocalBusqueda extends LocalBase {
   horarios: HorarioItem[];
 }
 
+export type EstadoMesaLocal = 'libre' | 'ocupada' | 'reservada';
+
+export interface MesaLocal {
+  id: string;
+  local_id: string;
+  numero: string;
+  capacidad: number;
+  zona: string | null;
+  estado: EstadoMesaLocal;
+  actualizado: string;
+}
+
+export interface ConfigOperativaLocal {
+  local_lleno: boolean;
+  acepta_reservas: boolean;
+  mensaje_estado: string | null;
+}
+
+export type EstadoReservaLocal =
+  | 'pendiente'
+  | 'confirmada'
+  | 'llego'
+  | 'no_asistio'
+  | 'cancelada';
+
+export interface ReservaLocal {
+  id: string;
+  local_id: string;
+  mesa_id: string | null;
+  mesa_numero: string | null;
+  cliente_nombre: string;
+  cliente_telefono: string;
+  personas: number;
+  fecha_hora: string;
+  notas: string | null;
+  estado: EstadoReservaLocal;
+  codigo_qr: string | null;
+  creado: string;
+  actualizado: string;
+}
+
+export type TipoCodigoQrJaku = 'promo' | 'reserva';
+export type EstadoCodigoQrJaku = 'pendiente' | 'canjeado' | 'expirado' | 'cancelado';
+
+export interface CodigoQrJaku {
+  id: string;
+  local_id: string;
+  codigo: string;
+  tipo: TipoCodigoQrJaku;
+  reel_id: string | null;
+  titulo_promo: string | null;
+  precio_oferta: number | null;
+  precio_regular: number | null;
+  descuento_monto: number | null;
+  reserva_id: string | null;
+  cliente_nombre: string;
+  cliente_telefono: string | null;
+  estado: EstadoCodigoQrJaku;
+  creado: string;
+  expira_en: string;
+  canjeado_en: string | null;
+  canjeado_por: string | null;
+  venta_id: string | null;
+}
+
+export type MetodoPagoVenta = 'efectivo' | 'yape' | 'plin' | 'tarjeta';
+export type OrigenVentaLocal = 'mostrador' | 'jaku_qr';
+
+export interface ItemVentaLocal {
+  producto_id: string | null;
+  nombre: string;
+  cantidad: number;
+  precio_unitario: number;
+  subtotal: number;
+}
+
+export interface VentaLocal {
+  id: string;
+  local_id: string;
+  numero_ticket: string;
+  items: ItemVentaLocal[];
+  subtotal: number;
+  descuento: number;
+  total: number;
+  metodo_pago: MetodoPagoVenta;
+  origen: OrigenVentaLocal;
+  codigo_qr_id: string | null;
+  codigo_qr: string | null;
+  mesa_id: string | null;
+  mesa_numero: string | null;
+  cliente_nombre: string | null;
+  vendedor_nombre: string;
+  caja_id: string | null;
+  estado: 'completada' | 'anulada';
+  creado: string;
+}
+
+export interface CajaDiariaLocal {
+  id: string;
+  local_id: string;
+  estado: 'abierta' | 'cerrada';
+  monto_inicial: number;
+  monto_cierre_reportado: number | null;
+  notas: string | null;
+  abierta_por: string;
+  cerrada_por: string | null;
+  abierta_en: string;
+  cerrada_en: string | null;
+}
+
+export interface AsistenciaTrabajadorLocal {
+  id: string;
+  local_id: string;
+  trabajador_id: string;
+  trabajador_nombre: string;
+  trabajador_dni: string | null;
+  fecha: string;
+  hora_entrada: string;
+  hora_salida: string | null;
+  estado: 'en_turno' | 'finalizado';
+}
+
+export interface DisponibilidadLocalPublica {
+  usaMesas: boolean;
+  usaPos: boolean;
+  localLleno: boolean;
+  aceptaReservas: boolean;
+  mesasLibres: number;
+  totalMesas: number;
+  mensajeEstado: string | null;
+}
+
 export interface LocalDetalle extends LocalBase {
   lat: number;
   lng: number;
@@ -209,6 +350,7 @@ export interface LocalDetalle extends LocalBase {
   horarios: Horario[];
   productos?: ProductoLocal[];
   reels?: ReelLocal[];
+  disponibilidad?: DisponibilidadLocalPublica;
 }
 
 export type OrdenCatalogo = 'cercania' | 'precio_asc' | 'precio_desc' | 'recientes';

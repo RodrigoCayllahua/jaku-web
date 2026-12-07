@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BadgeCheck,
   Building2,
+  CalendarCheck2,
+  Camera,
   CheckCircle2,
   ClipboardList,
   Edit3,
@@ -20,6 +22,8 @@ import {
   LogOut,
   MapPin,
   Plus,
+  QrCode,
+  Receipt,
   Search,
   Store,
   Trash2,
@@ -331,11 +335,51 @@ export function PanelAdminView({
     construirUrlAdmin,
   ]);
 
-  // Métricas ejecutivas
+  // Métricas ejecutivas y de atribución Jaku
   const totalLocales = locales.length;
   const verificados = locales.filter((l) => l.estado === 'verificado').length;
   const borradores = locales.filter((l) => l.estado === 'borrador').length;
   const totalVistas = locales.reduce((acc, l) => acc + l.metricas.vistas, 0);
+  const totalQrsGenerados = locales.reduce(
+    (acc, l) => acc + (l.metricas.qrGenerados ?? 0),
+    0
+  );
+  const totalQrsCanjeados = locales.reduce(
+    (acc, l) => acc + (l.metricas.qrCanjeados ?? 0),
+    0
+  );
+  const totalReservas = locales.reduce(
+    (acc, l) => acc + (l.metricas.reservasTotal ?? 0),
+    0
+  );
+  const totalReservasLlegaron = locales.reduce(
+    (acc, l) => acc + (l.metricas.reservasLlegaron ?? 0),
+    0
+  );
+  const totalVentas = locales.reduce(
+    (acc, l) => acc + (l.metricas.ventasCount ?? 0),
+    0
+  );
+  const totalVentasJaku = locales.reduce(
+    (acc, l) => acc + (l.metricas.ventasJakuCount ?? 0),
+    0
+  );
+  const ingresosTotalesPlataforma = locales.reduce(
+    (acc, l) => acc + (l.metricas.ingresosTotales ?? 0),
+    0
+  );
+  const totalFotosSubidas = locales.reduce(
+    (acc, l) => acc + (l.metricas.fotosSubidas ?? l.fotos.length),
+    0
+  );
+  const totalProductosCarta = locales.reduce(
+    (acc, l) => acc + (l.metricas.productosCount ?? 0),
+    0
+  );
+  const totalPromos = locales.reduce(
+    (acc, l) => acc + (l.metricas.reelsCount ?? 0),
+    0
+  );
 
   const localesFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -850,6 +894,74 @@ export function PanelAdminView({
               </div>
             </div>
 
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-[#D5E5FF] bg-[#F8FAFC] p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1E56F0]">
+                    Clientes por QR Jaku
+                  </span>
+                  <QrCode className="h-5 w-5 text-[#1E56F0]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {totalQrsCanjeados}{' '}
+                  <span className="text-sm font-semibold text-[#64748B]">
+                    / {totalQrsGenerados} emitidos
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  QRs de promo canjeados en local
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#D5E5FF] bg-[#F8FAFC] p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1E56F0]">
+                    Reservas de Mesa
+                  </span>
+                  <CalendarCheck2 className="h-5 w-5 text-emerald-600" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {totalReservas}{' '}
+                  <span className="text-sm font-semibold text-emerald-700">
+                    ({totalReservasLlegaron} llegaron)
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Asistencia verificada con QR
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#D5E5FF] bg-[#F8FAFC] p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1E56F0]">
+                    Ventas POS Registradas
+                  </span>
+                  <Receipt className="h-5 w-5 text-[#FF5A0F]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {formatearMoneda(ingresosTotalesPlataforma)}
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  {totalVentas} tickets ({totalVentasJaku} por QR Jaku)
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#D5E5FF] bg-[#F8FAFC] p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1E56F0]">
+                    Galería y Oferta Digital
+                  </span>
+                  <Camera className="h-5 w-5 text-[#1E56F0]" />
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
+                  {totalFotosSubidas} fotos
+                </p>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  {totalProductosCarta} platos/servicios · {totalPromos} promos
+                </p>
+              </div>
+            </div>
+
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-8">
                 <div className="flex items-center justify-between">
@@ -1201,9 +1313,39 @@ export function PanelAdminView({
                           </div>
 
                           <div className="mt-5 border-t border-slate-100 pt-3">
-                            <div className="flex items-center justify-between text-xs text-[#64748B] mb-3">
+                            <div className="flex items-center justify-between text-xs text-[#64748B]">
                               <span>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></span>
                               <span>Llegar: <strong>{local.metricas.comoLlegar}</strong></span>
+                            </div>
+                            <div className="mt-2 rounded-xl bg-[#F8FAFC] px-2.5 py-2 text-[11px] text-[#475569] space-y-0.5 border border-slate-100 mb-3">
+                              <div className="flex items-center justify-between">
+                                <span>
+                                  Fotos{' '}
+                                  <strong className="text-[#0B1226]">
+                                    {local.metricas.fotosSubidas ?? local.fotos.length}/8
+                                  </strong>{' '}
+                                  · Carta {local.metricas.productosCount ?? 0} (
+                                  {local.metricas.topsCount ?? 0}★)
+                                </span>
+                                <span>Promos {local.metricas.reelsCount ?? 0}</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span>
+                                  QR:{' '}
+                                  <strong className="text-[#1E56F0]">
+                                    {local.metricas.qrCanjeados ?? 0}/
+                                    {local.metricas.qrGenerados ?? 0}
+                                  </strong>{' '}
+                                  · Res: {local.metricas.reservasTotal ?? 0}
+                                </span>
+                                <span>
+                                  Ventas:{' '}
+                                  <strong className="text-[#0B1226]">
+                                    {local.metricas.ventasCount ?? 0}
+                                  </strong>{' '}
+                                  (Jaku: {local.metricas.ventasJakuCount ?? 0})
+                                </span>
+                              </div>
                             </div>
 
                             <div className="flex items-center justify-between gap-1.5">
@@ -1357,8 +1499,15 @@ export function PanelAdminView({
                                   </span>
                                 </td>
                                 <td className="px-4 py-3 text-xs text-[#64748B]">
-                                  <div>Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong></div>
-                                  <div>Llegar: {local.metricas.comoLlegar} · Compartidos: {local.metricas.compartidos}</div>
+                                  <div>
+                                    Vistas: <strong className="text-[#0B1226]">{local.metricas.vistas}</strong> · Llegar: {local.metricas.comoLlegar}
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-[#475569]">
+                                    Fotos {local.metricas.fotosSubidas ?? local.fotos.length}/8 · Carta {local.metricas.productosCount ?? 0} ({local.metricas.topsCount ?? 0}★) · Promos {local.metricas.reelsCount ?? 0}
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] font-medium text-[#1E56F0]">
+                                    QR: {local.metricas.qrCanjeados ?? 0}/{local.metricas.qrGenerados ?? 0} · Reservas: {local.metricas.reservasTotal ?? 0} · Ventas: {local.metricas.ventasCount ?? 0} (Jaku: {local.metricas.ventasJakuCount ?? 0})
+                                  </div>
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="flex justify-end items-center gap-1.5">
@@ -2078,6 +2227,40 @@ export function PanelAdminView({
                 <p className="font-bold text-[#64748B]">Interacciones</p>
                 <p className="mt-1 font-semibold text-[#0B1226]">
                   {localSupervisado.metricas.vistas} vistas · {localSupervisado.metricas.comoLlegar} cómo llegar
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-[#D5E5FF] bg-[#F8FAFC] p-3.5">
+                <p className="font-bold text-[#1E56F0]">Galería & Carta</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.metricas.fotosSubidas ?? localSupervisado.fotos.length}/8 fotos ·{' '}
+                  {localSupervisado.metricas.productosCount ?? 0} ítems ({localSupervisado.metricas.topsCount ?? 0}★)
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  {localSupervisado.metricas.reelsCount ?? 0} promos / reels publicados
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#D5E5FF] bg-[#F8FAFC] p-3.5">
+                <p className="font-bold text-[#1E56F0]">Clientes Jaku (QR & Reservas)</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {localSupervisado.metricas.qrCanjeados ?? 0} de{' '}
+                  {localSupervisado.metricas.qrGenerados ?? 0} QRs canjeados
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  {localSupervisado.metricas.reservasTotal ?? 0} reservas (
+                  {localSupervisado.metricas.reservasLlegaron ?? 0} llegaron)
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#D5E5FF] bg-[#F8FAFC] p-3.5">
+                <p className="font-bold text-[#1E56F0]">Sistema POS & Ventas</p>
+                <p className="mt-1 font-semibold text-[#0B1226]">
+                  {formatearMoneda(localSupervisado.metricas.ingresosTotales ?? 0)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">
+                  {localSupervisado.metricas.ventasCount ?? 0} tickets (
+                  {localSupervisado.metricas.ventasJakuCount ?? 0} por QR Jaku)
                 </p>
               </div>
             </div>
