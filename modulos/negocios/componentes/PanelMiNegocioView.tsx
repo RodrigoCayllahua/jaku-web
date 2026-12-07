@@ -64,6 +64,7 @@ import type {
   ReelLocal,
   ReservaLocal,
   RolNegocio,
+  TipoDescuentoOferta,
   TipoProductoLocal,
   TipoReelLocal,
   TrabajadorLocal,
@@ -72,6 +73,7 @@ import type {
 import { formatearMoneda } from '@/compartido/utilidades/formato';
 import { formatearHoraCorta } from '@/compartido/utilidades/horario';
 import {
+  obtenerConfigCatalogoCategoria,
   usaMesasYReservas,
   usaVentasPos,
 } from '@/compartido/utilidades/modulosNegocio';
@@ -196,6 +198,7 @@ export function PanelMiNegocioView() {
   const [editDesc, setEditDesc] = useState('');
   const [editTel, setEditTel] = useState('');
   const [editDir, setEditDir] = useState('');
+  const [editReferencia, setEditReferencia] = useState('');
   const [editLat, setEditLat] = useState<number>(PLAZA_ARMAS_HUAMANGA.lat);
   const [editLng, setEditLng] = useState<number>(PLAZA_ARMAS_HUAMANGA.lng);
   const [editPrecio, setEditPrecio] = useState('');
@@ -204,6 +207,12 @@ export function PanelMiNegocioView() {
   >([]);
   const [guardandoInfo, setGuardandoInfo] = useState(false);
   const [msgInfo, setMsgInfo] = useState<string | null>(null);
+
+  // Textos configurables de vitrina Reels / Ofertas en ficha pública
+  const [tituloVitrina, setTituloVitrina] = useState('');
+  const [subtituloVitrina, setSubtituloVitrina] = useState('');
+  const [guardandoVitrina, setGuardandoVitrina] = useState(false);
+  const [msgVitrina, setMsgVitrina] = useState<string | null>(null);
 
   // Estado Catálogo (Platillos / Servicios / Tops)
   const [filtroTipoProd, setFiltroTipoProd] = useState<'todos' | 'tops' | TipoProductoLocal>('todos');
@@ -227,11 +236,18 @@ export function PanelMiNegocioView() {
   const [reelTitulo, setReelTitulo] = useState('');
   const [reelDesc, setReelDesc] = useState('');
   const [reelTipo, setReelTipo] = useState<TipoReelLocal>('oferta');
+  const [reelTipoDescuento, setReelTipoDescuento] =
+    useState<TipoDescuentoOferta>('item_especifico');
+  const [reelDescuentoPorcentaje, setReelDescuentoPorcentaje] = useState('');
+  const [reelProductoId, setReelProductoId] = useState('');
+  const [reelProductoNombre, setReelProductoNombre] = useState('');
   const [reelMediaUrl, setReelMediaUrl] = useState('');
   const [reelMediaTipo, setReelMediaTipo] = useState<'imagen' | 'video'>('imagen');
   const [reelPrecioOferta, setReelPrecioOferta] = useState('');
   const [reelPrecioRegular, setReelPrecioRegular] = useState('');
   const [reelVigencia, setReelVigencia] = useState('');
+  const [reelHoraInicio, setReelHoraInicio] = useState('');
+  const [reelHoraFin, setReelHoraFin] = useState('');
   const [reelActivo, setReelActivo] = useState(true);
   const [subiendoMediaReel, setSubiendoMediaReel] = useState(false);
   const [guardandoReel, setGuardandoReel] = useState(false);
@@ -272,25 +288,31 @@ export function PanelMiNegocioView() {
     return () => window.removeEventListener('keydown', manejarKeyDown);
   }, [formProdAbierto, formReelAbierto, formTrabAbierto]);
 
-  const hidratarFormularioLocal = useCallback((local: LocalAdminConMetricas) => {
-    setEditDesc(local.descripcion ?? '');
-    setEditTel(local.telefono ?? '');
-    setEditDir(local.direccion ?? '');
-    setEditLat(local.lat || PLAZA_ARMAS_HUAMANGA.lat);
-    setEditLng(local.lng || PLAZA_ARMAS_HUAMANGA.lng);
-    setEditPrecio(String(local.precio_ref));
-    setEditHorarios(
-      ORDEN_DIAS_SEMANA.map((dia) => {
-        const encontrado = local.horarios.find((h) => h.dia === dia);
-        return {
-          dia,
-          activo: Boolean(encontrado),
-          abre: encontrado ? formatearHoraCorta(encontrado.abre) : '09:00',
-          cierra: encontrado ? formatearHoraCorta(encontrado.cierra) : '22:00',
-        };
-      })
-    );
-  }, []);
+  const hidratarFormularioLocal = useCallback(
+    (local: LocalAdminConMetricas, configOp?: ConfigOperativaLocal) => {
+      setEditDesc(local.descripcion ?? '');
+      setEditTel(local.telefono ?? '');
+      setEditDir(local.direccion ?? '');
+      setEditReferencia(configOp?.referencia ?? '');
+      setTituloVitrina(configOp?.titulo_vitrina ?? '');
+      setSubtituloVitrina(configOp?.subtitulo_vitrina ?? '');
+      setEditLat(local.lat || PLAZA_ARMAS_HUAMANGA.lat);
+      setEditLng(local.lng || PLAZA_ARMAS_HUAMANGA.lng);
+      setEditPrecio(String(local.precio_ref));
+      setEditHorarios(
+        ORDEN_DIAS_SEMANA.map((dia) => {
+          const encontrado = local.horarios.find((h) => h.dia === dia);
+          return {
+            dia,
+            activo: Boolean(encontrado),
+            abre: encontrado ? formatearHoraCorta(encontrado.abre) : '09:00',
+            cierra: encontrado ? formatearHoraCorta(encontrado.cierra) : '22:00',
+          };
+        })
+      );
+    },
+    []
+  );
 
   const cargarResumen = useCallback(async () => {
     setCargandoDatos(true);
@@ -309,7 +331,7 @@ export function PanelMiNegocioView() {
         return;
       }
       setDatos(json);
-      hidratarFormularioLocal(json.local);
+      hidratarFormularioLocal(json.local, json.operativo?.config);
     } catch {
       setErrorCarga('Error de conexión al cargar tu panel.');
     } finally {
@@ -336,7 +358,7 @@ export function PanelMiNegocioView() {
         }
         setErrorCarga(null);
         setDatos(json);
-        hidratarFormularioLocal(json.local);
+        hidratarFormularioLocal(json.local, json.operativo?.config);
       })
       .catch(() => {
         if (!cancelado) {
@@ -419,6 +441,7 @@ export function PanelMiNegocioView() {
           descripcion: editDesc.trim() || null,
           telefono: editTel.trim() || null,
           direccion: editDir.trim(),
+          referencia: editReferencia.trim() || null,
           lat: editLat,
           lng: editLng,
           precio_ref: Number(editPrecio),
@@ -436,6 +459,14 @@ export function PanelMiNegocioView() {
     }
   };
 
+  const configCat = useMemo(
+    () =>
+      obtenerConfigCatalogoCategoria(
+        datos?.local.categoria ?? 'Restaurante'
+      ),
+    [datos?.local.categoria]
+  );
+
   // --- CRUD Catálogo / Platillos / Servicios / Tops ---
   const abrirFormProducto = (item?: ProductoLocal) => {
     setErrorProd(null);
@@ -451,7 +482,7 @@ export function PanelMiNegocioView() {
     } else {
       setProdEditando(null);
       setProdNombre('');
-      setProdTipo('platillo');
+      setProdTipo(configCat.tiposPermitidos[0] ?? 'platillo');
       setProdPrecio('');
       setProdDesc('');
       setProdImagen('');
@@ -549,22 +580,36 @@ export function PanelMiNegocioView() {
       setReelTitulo(item.titulo);
       setReelDesc(item.descripcion ?? '');
       setReelTipo(item.tipo);
+      setReelTipoDescuento(item.tipo_descuento ?? 'item_especifico');
+      setReelDescuentoPorcentaje(
+        item.descuento_porcentaje ? String(item.descuento_porcentaje) : ''
+      );
+      setReelProductoId(item.producto_id ?? '');
+      setReelProductoNombre(item.producto_nombre ?? '');
       setReelMediaUrl(item.media_url);
       setReelMediaTipo(item.media_tipo);
       setReelPrecioOferta(item.precio_oferta !== null ? String(item.precio_oferta) : '');
       setReelPrecioRegular(item.precio_regular !== null ? String(item.precio_regular) : '');
       setReelVigencia(item.vigencia_hasta ? item.vigencia_hasta.slice(0, 10) : '');
+      setReelHoraInicio(item.hora_inicio ?? '');
+      setReelHoraFin(item.hora_fin ?? '');
       setReelActivo(item.activo);
     } else {
       setReelEditando(null);
       setReelTitulo('');
       setReelDesc('');
       setReelTipo('oferta');
+      setReelTipoDescuento('item_especifico');
+      setReelDescuentoPorcentaje('');
+      setReelProductoId('');
+      setReelProductoNombre('');
       setReelMediaUrl('');
       setReelMediaTipo('imagen');
       setReelPrecioOferta('');
       setReelPrecioRegular('');
       setReelVigencia('');
+      setReelHoraInicio('');
+      setReelHoraFin('');
       setReelActivo(true);
     }
     setFormReelAbierto(true);
@@ -593,17 +638,35 @@ export function PanelMiNegocioView() {
       setErrorReel('Sube una imagen o video vertical para el reel u oferta.');
       return;
     }
+    if (
+      (reelHoraInicio.trim() && !reelHoraFin.trim()) ||
+      (!reelHoraInicio.trim() && reelHoraFin.trim())
+    ) {
+      setErrorReel(
+        'Si defines un horario de oferta, indica tanto la hora de inicio como la hora de fin.'
+      );
+      return;
+    }
     setGuardandoReel(true);
     try {
       const payload = {
         titulo: reelTitulo.trim(),
         descripcion: reelDesc.trim() || null,
         tipo: reelTipo,
+        tipo_descuento: reelTipoDescuento,
+        descuento_porcentaje:
+          reelTipoDescuento === 'total_porcentaje' && reelDescuentoPorcentaje.trim()
+            ? Number(reelDescuentoPorcentaje)
+            : null,
+        producto_id: reelProductoId.trim() || null,
+        producto_nombre: reelProductoNombre.trim() || null,
         media_url: reelMediaUrl.trim(),
         media_tipo: reelMediaTipo,
         precio_oferta: reelPrecioOferta.trim() ? Number(reelPrecioOferta) : null,
         precio_regular: reelPrecioRegular.trim() ? Number(reelPrecioRegular) : null,
         vigencia_hasta: reelVigencia.trim() ? `${reelVigencia.trim()}T23:59:59.000Z` : null,
+        hora_inicio: reelHoraInicio.trim() || null,
+        hora_fin: reelHoraFin.trim() || null,
         activo: reelActivo,
       };
       const url = reelEditando
@@ -645,6 +708,38 @@ export function PanelMiNegocioView() {
     });
     setConfirmElimReelId(null);
     await cargarResumen();
+  };
+
+  const manejarGuardarTextosVitrina = async (usarAutomatico = false) => {
+    setGuardandoVitrina(true);
+    setMsgVitrina(null);
+    try {
+      const res = await fetch('/api/v1/negocio/mesas', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: obtenerHeadersAuth({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          titulo_vitrina: usarAutomatico ? null : tituloVitrina.trim() || null,
+          subtitulo_vitrina: usarAutomatico
+            ? null
+            : subtituloVitrina.trim() || null,
+        }),
+      });
+      if (res.ok) {
+        if (usarAutomatico) {
+          setTituloVitrina('');
+          setSubtituloVitrina('');
+        }
+        setMsgVitrina(
+          usarAutomatico
+            ? 'Se activó el título automático según tus ofertas activas.'
+            : 'Textos personalizados guardados en tu ficha pública.'
+        );
+        await cargarResumen();
+      }
+    } finally {
+      setGuardandoVitrina(false);
+    }
   };
 
   // --- CRUD Trabajadores ---
@@ -1316,6 +1411,12 @@ export function PanelMiNegocioView() {
                     }
                   }}
                   direccionActual={editDir}
+                  referenciaActual={editReferencia}
+                  alCambiarReferencia={(ref) => {
+                    if (esGerencia) {
+                      setEditReferencia(ref);
+                    }
+                  }}
                   alturaClase="h-72"
                 />
               </div>
@@ -1442,11 +1543,10 @@ export function PanelMiNegocioView() {
                 {[
                   { id: 'todos' as const, label: 'Todos' },
                   { id: 'tops' as const, label: 'Solo Tops' },
-                  { id: 'platillo' as const, label: 'Platillos' },
-                  { id: 'servicio' as const, label: 'Servicios' },
-                  { id: 'producto' as const, label: 'Productos' },
-                  { id: 'bebida' as const, label: 'Bebidas' },
-                  { id: 'combo' as const, label: 'Combos' },
+                  ...configCat.tiposPermitidos.map((tipo) => ({
+                    id: tipo,
+                    label: configCat.etiquetasPlural[tipo],
+                  })),
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -1469,7 +1569,7 @@ export function PanelMiNegocioView() {
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8]"
               >
                 <Plus className="h-4 w-4" />
-                Agregar ítem
+                Agregar a carta
               </button>
             </div>
 
@@ -1481,8 +1581,8 @@ export function PanelMiNegocioView() {
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-lg font-bold text-[#0B1226]">
                     {prodEditando
-                      ? 'Editar platillo o servicio'
-                      : 'Nuevo platillo, producto o servicio'}
+                      ? 'Editar ítem de carta'
+                      : `Nuevo ítem · ${configCat.tituloPublico}`}
                   </h2>
                   <button
                     type="button"
@@ -1502,20 +1602,23 @@ export function PanelMiNegocioView() {
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
-                      Nombre del platillo, servicio o producto
+                      Nombre del ítem
                     </label>
                     <input
                       type="text"
                       required
                       value={prodNombre}
                       onChange={(e) => setProdNombre(e.target.value)}
-                      placeholder="Ej. Puca Picante Tradicional / Corte Fade / Combo Familiar"
+                      placeholder={configCat.ejemploPlaceholder}
+                      suppressHydrationWarning
+                      autoComplete="off"
+                      spellCheck={false}
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
-                      Tipo
+                      Sección en carta ({datos.local.categoria})
                     </label>
                     <select
                       value={prodTipo}
@@ -1524,9 +1627,13 @@ export function PanelMiNegocioView() {
                       }
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
                     >
-                      {Object.entries(ETIQUETAS_TIPO_PRODUCTO).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
+                      {(configCat.tiposPermitidos.includes(prodTipo)
+                        ? configCat.tiposPermitidos
+                        : [...configCat.tiposPermitidos, prodTipo]
+                      ).map((tipoKey) => (
+                        <option key={tipoKey} value={tipoKey}>
+                          {configCat.etiquetasSingular[tipoKey] ??
+                            ETIQUETAS_TIPO_PRODUCTO[tipoKey]}
                         </option>
                       ))}
                     </select>
@@ -1676,7 +1783,8 @@ export function PanelMiNegocioView() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <span className="text-[11px] font-semibold text-[#1E56F0]">
-                            {ETIQUETAS_TIPO_PRODUCTO[prod.tipo]}
+                            {configCat.etiquetasSingular[prod.tipo] ??
+                              ETIQUETAS_TIPO_PRODUCTO[prod.tipo]}
                             {prod.es_top ? ' · Top del negocio' : ''}
                             {!prod.disponible ? ' · Agotado' : ''}
                           </span>
@@ -1769,7 +1877,7 @@ export function PanelMiNegocioView() {
                 </h2>
                 <p className="text-xs text-[#64748B]">
                   Publica promociones del día, videos cortos o tus platillos top
-                  en formato vertical tipo Reels.
+                  en formato vertical tipo Reels (se deslizan automáticamente en tu ficha).
                 </p>
               </div>
               <button
@@ -1780,6 +1888,92 @@ export function PanelMiNegocioView() {
                 <Plus className="h-4 w-4" />
                 Nuevo Reel / Oferta
               </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0B1226]">
+                    Textos en tu ficha pública
+                  </h3>
+                  <p className="text-xs text-[#64748B]">
+                    Si lo dejas vacío, Jaku mostrará automáticamente{' '}
+                    <span className="font-semibold text-[#0B1226]">
+                      &ldquo;Ofertas de {datos.local.nombre}&rdquo;
+                    </span>{' '}
+                    cuando tengas ofertas activas, o{' '}
+                    <span className="font-semibold text-[#0B1226]">
+                      &ldquo;Reels de {datos.local.nombre}&rdquo;
+                    </span>
+                    .
+                  </p>
+                </div>
+                {msgVitrina && (
+                  <span className="text-xs font-semibold text-emerald-700">
+                    {msgVitrina}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Título de la sección (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={tituloVitrina}
+                    onChange={(e) => setTituloVitrina(e.target.value)}
+                    placeholder={`Ej. Ofertas especiales de ${datos.local.nombre}`}
+                    suppressHydrationWarning
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
+                    Subtítulo o mensaje corto (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={subtituloVitrina}
+                    onChange={(e) => setSubtituloVitrina(e.target.value)}
+                    placeholder="Ej. Descuentos exclusivos presentando tu QR Jaku"
+                    suppressHydrationWarning
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={guardandoVitrina}
+                  onClick={() => void manejarGuardarTextosVitrina(false)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#0B1226] px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {guardandoVitrina ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  Guardar textos
+                </button>
+                {(tituloVitrina.trim() !== '' ||
+                  subtituloVitrina.trim() !== '') && (
+                  <button
+                    type="button"
+                    disabled={guardandoVitrina}
+                    onClick={() => void manejarGuardarTextosVitrina(true)}
+                    className="min-h-[36px] rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-slate-50"
+                  >
+                    Usar título automático
+                  </button>
+                )}
+              </div>
             </div>
 
             {formReelAbierto && (
@@ -1849,6 +2043,112 @@ export function PanelMiNegocioView() {
                   />
                 </div>
 
+                {/* MODALIDAD DE DESCUENTO AL CANJEAR EN CAJA */}
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#0B1226]">
+                      Modalidad del descuento al canjear
+                    </label>
+                    <p className="text-[11px] text-[#64748B]">
+                      Define si el descuento aplica a un ítem en particular de tu carta (ej. 1/8 pollo, café estrella) o al total de la cuenta.
+                    </p>
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReelTipoDescuento('item_especifico')}
+                        className={`rounded-xl border p-2.5 text-left transition ${
+                          reelTipoDescuento === 'item_especifico'
+                            ? 'border-[#1E56F0] bg-[#E6F1FF] text-[#1E56F0] font-bold shadow-xs'
+                            : 'border-slate-200 bg-white text-[#475569]'
+                        }`}
+                      >
+                        <span className="block text-xs font-bold">Ítem / Platillo específico</span>
+                        <span className="block text-[11px] text-[#64748B]">Aplica a un plato o producto de tu carta</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReelTipoDescuento('total_porcentaje')}
+                        className={`rounded-xl border p-2.5 text-left transition ${
+                          reelTipoDescuento === 'total_porcentaje'
+                            ? 'border-[#FF5A0F] bg-[#FFF3EF] text-[#C2410C] font-bold shadow-xs'
+                            : 'border-slate-200 bg-white text-[#475569]'
+                        }`}
+                      >
+                        <span className="block text-xs font-bold">% Descuento en total</span>
+                        <span className="block text-[11px] text-[#64748B]">Ej. 15% de descuento en el ticket</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {reelTipoDescuento === 'item_especifico' && (
+                    <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t border-slate-200/60">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#0B1226]">
+                          Vincular ítem de tu carta (opcional)
+                        </label>
+                        <select
+                          value={reelProductoId}
+                          onChange={(e) => {
+                            const selId = e.target.value;
+                            setReelProductoId(selId);
+                            const encontrado = datos?.productos.find((p) => p.id === selId);
+                            if (encontrado) {
+                              setReelProductoNombre(encontrado.nombre);
+                              if (!reelPrecioRegular) setReelPrecioRegular(String(encontrado.precio));
+                            }
+                          }}
+                          className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                        >
+                          <option value="">Seleccionar ítem...</option>
+                          {datos?.productos.map((prod) => (
+                            <option key={prod.id} value={prod.id}>
+                              {prod.nombre} ({formatearMoneda(prod.precio)})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#0B1226]">
+                          Nombre del producto u oferta
+                        </label>
+                        <input
+                          type="text"
+                          value={reelProductoNombre}
+                          onChange={(e) => setReelProductoNombre(e.target.value)}
+                          placeholder="Ej. 1/8 de Pollo / Café Especial"
+                          suppressHydrationWarning
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {reelTipoDescuento === 'total_porcentaje' && (
+                    <div className="pt-2 border-t border-slate-200/60">
+                      <label className="mb-1 block text-[11px] font-semibold text-[#0B1226]">
+                        Porcentaje de descuento al consumo total (%)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={reelDescuentoPorcentaje}
+                          onChange={(e) => setReelDescuentoPorcentaje(e.target.value)}
+                          placeholder="Ej. 15"
+                          suppressHydrationWarning
+                          className="min-h-[38px] w-28 rounded-xl border border-slate-200 bg-white px-3 text-sm font-extrabold tabular-nums text-[#FF5A0F]"
+                        />
+                        <span className="text-xs text-[#64748B]">
+                          Se descontará automáticamente del subtotal en caja.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#0B1226]">
@@ -1888,6 +2188,56 @@ export function PanelMiNegocioView() {
                       onChange={(e) => setReelVigencia(e.target.value)}
                       className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm"
                     />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-[#0B1226]">
+                        Horario diario de validez (opcional)
+                      </p>
+                      <p className="text-[11px] text-[#64748B]">
+                        Ideal para Happy Hour, promos de almuerzo o descuentos
+                        nocturnos en licorerías y restobares (ej. 19:00 a 23:00).
+                      </p>
+                    </div>
+                    {(reelHoraInicio || reelHoraFin) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReelHoraInicio('');
+                          setReelHoraFin('');
+                        }}
+                        className="text-[11px] font-semibold text-[#1E56F0] hover:underline"
+                      >
+                        Aplicar todo el día
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[#475569]">
+                        Hora inicio
+                      </label>
+                      <input
+                        type="time"
+                        value={reelHoraInicio}
+                        onChange={(e) => setReelHoraInicio(e.target.value)}
+                        className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[#475569]">
+                        Hora fin
+                      </label>
+                      <input
+                        type="time"
+                        value={reelHoraFin}
+                        onChange={(e) => setReelHoraFin(e.target.value)}
+                        className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1987,6 +2337,9 @@ export function PanelMiNegocioView() {
                       <div className="absolute inset-x-3 bottom-3 text-white">
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-[#9DBDFF]">
                           {reel.tipo} · {reel.activo ? 'Activo' : 'Pausado'}
+                          {reel.hora_inicio && reel.hora_fin
+                            ? ` · ${reel.hora_inicio}-${reel.hora_fin}`
+                            : ''}
                         </span>
                         <h3 className="line-clamp-1 font-display text-base font-bold">
                           {reel.titulo}
@@ -2000,6 +2353,16 @@ export function PanelMiNegocioView() {
                               </span>
                             )}
                           </p>
+                        )}
+                        {reel.tipo_descuento === 'total_porcentaje' && reel.descuento_porcentaje && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-[#FF5A0F] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            {reel.descuento_porcentaje}% al total
+                          </span>
+                        )}
+                        {reel.tipo_descuento === 'item_especifico' && reel.producto_nombre && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            Ítem: {reel.producto_nombre}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -2381,6 +2744,7 @@ export function PanelMiNegocioView() {
                 <option value="asistencia">Horarios equipo</option>
                 <option value="trabajadores">Trabajadores</option>
                 <option value="negocio">Datos del negocio</option>
+                <option value="resenas">Reseñas de clientes</option>
                 <option value="acceso">Accesos</option>
               </select>
             </div>

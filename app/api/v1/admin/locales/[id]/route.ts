@@ -8,6 +8,7 @@ import {
   obtenerLocalAdminPorId,
   verificarAdminAutenticado,
 } from '@/modulos/admin/servicio';
+import { guardarReferenciaDirectaLocal } from '@/modulos/negocios/servicioOperativo';
 
 export async function GET(
   _request: NextRequest,
@@ -59,6 +60,15 @@ export async function PATCH(
     const localActualizado = await actualizarLocalAdmin(id, validacion.data);
     if (!localActualizado) {
       return respuestaErrorApi('LOCAL_NO_ENCONTRADO', 'Local no encontrado.', 404);
+    }
+
+    if (validacion.data.referencia !== undefined) {
+      await guardarReferenciaDirectaLocal(
+        localActualizado.id,
+        validacion.data.referencia ?? null,
+        localActualizado.categoria
+      );
+      localActualizado.referencia = validacion.data.referencia ?? null;
     }
 
     revalidatePath('/explorar');

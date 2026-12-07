@@ -8,6 +8,7 @@ import { crearIconoDivLocal } from '@/modulos/mapa/iconos';
 interface PropiedadesMapaDetalleInner {
   nombre: string;
   direccion: string;
+  referencia?: string | null;
   categoria?: string;
   lat: number;
   lng: number;
@@ -16,6 +17,7 @@ interface PropiedadesMapaDetalleInner {
 export default function MapaDetalleInner({
   nombre,
   direccion,
+  referencia,
   categoria = 'otros',
   lat,
   lng,
@@ -42,6 +44,11 @@ export default function MapaDetalleInner({
             <div className="text-xs">
               <p className="font-bold text-slate-900">{nombre}</p>
               <p className="text-slate-600">{direccion}</p>
+              {referencia && (
+                <p className="mt-1 font-medium text-[#1E56F0]">
+                  Ref: {referencia}
+                </p>
+              )}
             </div>
           </Popup>
         </Marker>

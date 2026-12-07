@@ -27,6 +27,7 @@ export function EncabezadoPrincipal() {
     { href: '/explorar', etiqueta: 'Explorar' },
     { href: '/categorias', etiqueta: 'Categorías' },
     { href: '/mapa', etiqueta: 'Mapa' },
+    { href: '/cuenta/favoritos#ofertas', etiqueta: 'Ofertas y QR' },
     { href: '/como-funciona', etiqueta: 'Cómo funciona' },
   ];
 
@@ -52,7 +53,10 @@ export function EncabezadoPrincipal() {
           className="hidden items-center gap-6 text-sm font-medium text-[#475569] md:flex"
         >
           {enlaces.map((item) => {
-            const activo = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+            const rutaBase = item.href.split('#')[0];
+            const activo =
+              pathname === rutaBase ||
+              (rutaBase !== '/' && pathname.startsWith(rutaBase));
             return (
               <Link
                 key={item.href}
@@ -110,7 +114,7 @@ export function EncabezadoPrincipal() {
                     >
                       <span className="flex items-center gap-2">
                         <Heart className="h-4 w-4 text-[#FF5A0F]" />
-                        Mis favoritos
+                        Favoritos, Reservas y Ofertas
                       </span>
                       <span className="text-xs font-semibold tabular-nums text-[#64748B]">
                         {favoritosIds.length}
@@ -195,7 +199,10 @@ export function EncabezadoPrincipal() {
         <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
           <nav aria-label="Menú móvil" className="flex flex-col gap-1">
             {enlaces.map((item) => {
-              const activo = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+              const rutaBase = item.href.split('#')[0];
+              const activo =
+                pathname === rutaBase ||
+                (rutaBase !== '/' && pathname.startsWith(rutaBase));
               return (
                 <Link
                   key={item.href}
@@ -231,7 +238,7 @@ export function EncabezadoPrincipal() {
                 >
                   <span className="flex items-center gap-2">
                     <Heart className="h-4 w-4 text-[#FF5A0F]" />
-                    Mis favoritos
+                    Favoritos, Reservas y Ofertas
                   </span>
                   <span className="tabular-nums text-xs text-[#64748B]">
                     {favoritosIds.length}

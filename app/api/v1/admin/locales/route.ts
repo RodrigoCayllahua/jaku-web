@@ -7,6 +7,7 @@ import {
   listarLocalesAdmin,
   verificarAdminAutenticado,
 } from '@/modulos/admin/servicio';
+import { guardarReferenciaDirectaLocal } from '@/modulos/negocios/servicioOperativo';
 
 export async function GET() {
   const auth = await verificarAdminAutenticado({ permitirAdminSede: true });
@@ -50,6 +51,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const local = await crearLocalAdmin(validacion.data);
+    if (validacion.data.referencia !== undefined) {
+      await guardarReferenciaDirectaLocal(
+        local.id,
+        validacion.data.referencia ?? null,
+        local.categoria
+      );
+      local.referencia = validacion.data.referencia ?? null;
+    }
     revalidatePath('/explorar');
     revalidatePath(`/local/${local.slug}`);
     return respuestaExitoApi({ local }, 201);

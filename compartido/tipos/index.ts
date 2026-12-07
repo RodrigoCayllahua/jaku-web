@@ -45,7 +45,8 @@ export type ModuloAuditoriaLocal =
   | 'ventas'
   | 'caja'
   | 'asistencia'
-  | 'qr';
+  | 'qr'
+  | 'resenas';
 
 export type AccionAuditoriaLocal =
   | 'crear'
@@ -92,6 +93,11 @@ export interface ProductoLocal {
   actualizado: string;
 }
 
+export type TipoDescuentoOferta =
+  | 'item_especifico'
+  | 'total_porcentaje'
+  | 'total_fijo';
+
 export interface ReelLocal {
   id: string;
   local_id: string;
@@ -103,6 +109,12 @@ export interface ReelLocal {
   precio_oferta: number | null;
   precio_regular: number | null;
   vigencia_hasta: string | null;
+  hora_inicio?: string | null;
+  hora_fin?: string | null;
+  tipo_descuento?: TipoDescuentoOferta | null;
+  descuento_porcentaje?: number | null;
+  producto_id?: string | null;
+  producto_nombre?: string | null;
   activo: boolean;
   orden: number;
   creado: string;
@@ -227,6 +239,9 @@ export interface ConfigOperativaLocal {
   local_lleno: boolean;
   acepta_reservas: boolean;
   mensaje_estado: string | null;
+  referencia?: string | null;
+  titulo_vitrina?: string | null;
+  subtitulo_vitrina?: string | null;
 }
 
 export type EstadoReservaLocal =
@@ -262,6 +277,10 @@ export interface CodigoQrJaku {
   tipo: TipoCodigoQrJaku;
   reel_id: string | null;
   titulo_promo: string | null;
+  tipo_descuento?: TipoDescuentoOferta | null;
+  descuento_porcentaje?: number | null;
+  producto_id?: string | null;
+  producto_nombre?: string | null;
   precio_oferta: number | null;
   precio_regular: number | null;
   descuento_monto: number | null;
@@ -271,9 +290,13 @@ export interface CodigoQrJaku {
   estado: EstadoCodigoQrJaku;
   creado: string;
   expira_en: string;
+  hora_inicio?: string | null;
+  hora_fin?: string | null;
   canjeado_en: string | null;
   canjeado_por: string | null;
   venta_id: string | null;
+  item_aplicado_id?: string | null;
+  item_aplicado_nombre?: string | null;
 }
 
 export type MetodoPagoVenta = 'efectivo' | 'yape' | 'plin' | 'tarjeta';
@@ -285,6 +308,7 @@ export interface ItemVentaLocal {
   cantidad: number;
   precio_unitario: number;
   subtotal: number;
+  descuento_unitario?: number;
 }
 
 export interface VentaLocal {
@@ -304,6 +328,8 @@ export interface VentaLocal {
   cliente_nombre: string | null;
   vendedor_nombre: string;
   caja_id: string | null;
+  item_descontado_id?: string | null;
+  item_descontado_nombre?: string | null;
   estado: 'completada' | 'anulada';
   creado: string;
 }
@@ -333,6 +359,25 @@ export interface AsistenciaTrabajadorLocal {
   estado: 'en_turno' | 'finalizado';
 }
 
+export interface ResenaLocal {
+  id: string;
+  local_id: string;
+  autor_nombre: string;
+  calificacion: number;
+  comentario: string;
+  verificado_jaku: boolean;
+  codigo_qr: string | null;
+  creado: string;
+}
+
+export interface MesaPublicaResumen {
+  id: string;
+  numero: string;
+  capacidad: number;
+  zona: string | null;
+  estado: EstadoMesaLocal;
+}
+
 export interface DisponibilidadLocalPublica {
   usaMesas: boolean;
   usaPos: boolean;
@@ -340,16 +385,22 @@ export interface DisponibilidadLocalPublica {
   aceptaReservas: boolean;
   mesasLibres: number;
   totalMesas: number;
+  mesas?: MesaPublicaResumen[];
   mensajeEstado: string | null;
+  referencia?: string | null;
+  tituloVitrina?: string | null;
+  subtituloVitrina?: string | null;
 }
 
 export interface LocalDetalle extends LocalBase {
   lat: number;
   lng: number;
+  referencia?: string | null;
   fotos: Foto[];
   horarios: Horario[];
   productos?: ProductoLocal[];
   reels?: ReelLocal[];
+  resenas?: ResenaLocal[];
   disponibilidad?: DisponibilidadLocalPublica;
 }
 

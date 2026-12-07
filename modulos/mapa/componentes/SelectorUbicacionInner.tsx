@@ -17,6 +17,7 @@ import {
   LocateFixed,
   MapPin,
   Search,
+  Signpost,
   Sparkles,
 } from 'lucide-react';
 import { crearIconoDivLocal } from '@/modulos/mapa/iconos';
@@ -28,6 +29,8 @@ export interface PropiedadesSelectorUbicacionInner {
   alCambiar: (lat: number, lng: number) => void;
   alSugerirDireccion?: (direccion: string) => void;
   direccionActual?: string;
+  referenciaActual?: string;
+  alCambiarReferencia?: (referencia: string) => void;
   alturaClase?: string;
 }
 
@@ -45,7 +48,33 @@ const PUNTOS_REFERENCIA_HUAMANGA = [
 ];
 
 function extraerCoordenadas(texto: string): { lat: number; lng: number } | null {
-  const limpio = texto.trim();
+  let limpio = texto.trim();
+  try {
+    limpio = decodeURIComponent(limpio);
+  } catch {
+    // Mantener original si no es decodificable
+  }
+
+  // !3dLAT!4dLNG (pin exacto en enlaces largos de Google Maps)
+  const pinGoogle = limpio.match(/!3d(-?\d{1,2}\.\d{3,8})!4d(-?\d{1,3}\.\d{3,8})/);
+  if (pinGoogle) {
+    return {
+      lat: Number(Number(pinGoogle[1]).toFixed(6)),
+      lng: Number(Number(pinGoogle[2]).toFixed(6)),
+    };
+  }
+
+  // @LAT,LNG o ?q=LAT,LNG o ll=LAT,LNG
+  const atGoogle = limpio.match(
+    /(?:@|[?&](?:q|ll|center)=)(-?\d{1,2}\.\d{3,8}),\s*(-?\d{1,3}\.\d{3,8})/
+  );
+  if (atGoogle) {
+    return {
+      lat: Number(Number(atGoogle[1]).toFixed(6)),
+      lng: Number(Number(atGoogle[2]).toFixed(6)),
+    };
+  }
+
   const coincidenciaHuamanga = limpio.match(/(-?1[2-4]\.\d{2,8})[^\d.-]+(-?7[3-5]\.\d{2,8})/);
   if (coincidenciaHuamanga) {
     const l1 = Number(Number(coincidenciaHuamanga[1]).toFixed(6));
@@ -65,6 +94,16 @@ function extraerCoordenadas(texto: string): { lat: number; lng: number } | null 
   }
 
   return null;
+}
+
+function esUrlGoogleMaps(texto: string): boolean {
+  const t = texto.trim().toLowerCase();
+  return (
+    t.startsWith('https://maps.app.goo.gl/') ||
+    t.startsWith('https://goo.gl/maps/') ||
+    t.startsWith('https://www.google.com/maps') ||
+    t.startsWith('https://maps.google.com')
+  );
 }
 
 function formatearDireccionNominatim(datos: {
@@ -92,6 +131,25 @@ function formatearDireccionNominatim(datos: {
   return partes.length > 1 ? partes.join(', ') : null;
 }
 
+function calcularReferenciaPuntoCercano(lat: number, lng: number): string {
+  let masCercano = PUNTOS_REFERENCIA_HUAMANGA[0];
+  let menorDist = Number.POSITIVE_INFINITY;
+  for (const p of PUNTOS_REFERENCIA_HUAMANGA) {
+    const dLat = (p.lat - lat) * 111_000;
+    const dLng = (p.lng - lng) * 108_000;
+    const dist = Math.hypot(dLat, dLng);
+    if (dist < menorDist) {
+      menorDist = dist;
+      masCercano = p;
+    }
+  }
+  const metros = Math.max(20, Math.round(menorDist / 10) * 10);
+  if (metros <= 120) {
+    return `A pasos de ${masCercano.nombre}`;
+  }
+  return `A aprox. ${metros} m de ${masCercano.nombre}`;
+}
+
 function ManejadorEventosMapa({
   lat,
   lng,
@@ -104,7 +162,7 @@ function ManejadorEventosMapa({
   const map = useMap();
 
   useEffect(() => {
-    map.setView([lat, lng], map.getZoom() < 15 ? 16 : map.getZoom(), {
+    map.setView([lat, lng], map.getZoom() < 16 ? 17 : map.getZoom(), {
       animate: true,
     });
   }, [lat, lng, map]);
@@ -128,6 +186,8 @@ export default function SelectorUbicacionInner({
   alCambiar,
   alSugerirDireccion,
   direccionActual,
+  referenciaActual,
+  alCambiarReferencia,
   alturaClase = 'h-80',
 }: PropiedadesSelectorUbicacionInner) {
   const icono = useMemo(
@@ -141,14 +201,20 @@ export default function SelectorUbicacionInner({
   const [buscando, setBuscando] = useState(false);
   const [copiado, setCopiado] = useState(false);
 
-  // Detección automática de dirección (Reverse Geocoding)
+  // Detección automática de dirección y cruce de jirones
   const [detectandoDireccion, setDetectandoDireccion] = useState(false);
   const [direccionDetectada, setDireccionDetectada] = useState<string | null>(null);
   const [autoActualizar, setAutoActualizar] = useState(true);
 
+  const [modoReferencia, setModoReferencia] = useState<'auto' | 'manual'>(
+    referenciaActual ? 'manual' : 'auto'
+  );
+  const [detectandoRef, setDetectandoRef] = useState(false);
+  const [referenciaSugerida, setReferenciaSugerida] = useState<string | null>(null);
+
   const temporizadorRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Reverse Geocoding cuando cambia lat/lng
+  // Reverse Geocoding + detección de cruce de calles cuando cambia lat/lng
   useEffect(() => {
     if (temporizadorRef.current) {
       clearTimeout(temporizadorRef.current);
@@ -156,37 +222,64 @@ export default function SelectorUbicacionInner({
 
     temporizadorRef.current = setTimeout(async () => {
       setDetectandoDireccion(true);
-      try {
-        const respuesta = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`
-        );
-        if (!respuesta.ok) {
-          setDetectandoDireccion(false);
-          return;
-        }
-        const data = (await respuesta.json()) as {
-          address?: {
-            road?: string;
-            house_number?: string;
-            suburb?: string;
-            neighbourhood?: string;
-            city?: string;
-          };
-        };
+      if (alCambiarReferencia) setDetectandoRef(true);
 
-        if (data.address) {
-          const direccionFormateada = formatearDireccionNominatim(data.address);
-          if (direccionFormateada) {
-            setDireccionDetectada(direccionFormateada);
-            if (autoActualizar && alSugerirDireccion) {
-              alSugerirDireccion(direccionFormateada);
+      let fallbackZona = calcularReferenciaPuntoCercano(lat, lng);
+
+      try {
+        const [resNominatim, resCruce] = await Promise.all([
+          fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`
+          ).catch(() => null),
+          alCambiarReferencia
+            ? fetch(`/api/v1/mapa/resolver?lat=${lat}&lng=${lng}`).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        if (resNominatim && resNominatim.ok) {
+          const data = (await resNominatim.json()) as {
+            address?: {
+              road?: string;
+              house_number?: string;
+              suburb?: string;
+              neighbourhood?: string;
+              city?: string;
+            };
+          };
+          if (data.address) {
+            const direccionFormateada = formatearDireccionNominatim(data.address);
+            if (direccionFormateada) {
+              setDireccionDetectada(direccionFormateada);
+              if (autoActualizar && alSugerirDireccion) {
+                alSugerirDireccion(direccionFormateada);
+              }
+            }
+            if (data.address.road) {
+              fallbackZona = `${data.address.road} (${fallbackZona})`;
             }
           }
         }
+
+        if (alCambiarReferencia) {
+          let refFinal = fallbackZona;
+          if (resCruce && resCruce.ok) {
+            const datosCruce = (await resCruce.json()) as {
+              referencia?: string | null;
+            };
+            if (datosCruce.referencia) {
+              refFinal = datosCruce.referencia;
+            }
+          }
+          setReferenciaSugerida(refFinal);
+          if (modoReferencia === 'auto') {
+            alCambiarReferencia(refFinal);
+          }
+        }
       } catch {
-        // Fallback silencioso si no hay conexión o Nominatim no responde
+        // Fallback silencioso
       } finally {
         setDetectandoDireccion(false);
+        setDetectandoRef(false);
       }
     }, 450);
 
@@ -195,7 +288,14 @@ export default function SelectorUbicacionInner({
         clearTimeout(temporizadorRef.current);
       }
     };
-  }, [lat, lng, autoActualizar, alSugerirDireccion]);
+  }, [
+    lat,
+    lng,
+    autoActualizar,
+    alSugerirDireccion,
+    alCambiarReferencia,
+    modoReferencia,
+  ]);
 
   const detectarGPS = useCallback(() => {
     if (typeof window === 'undefined' || !navigator.geolocation) {
@@ -218,7 +318,6 @@ export default function SelectorUbicacionInner({
       },
       () => {
         setObteniendoGps(false);
-        // Notificación sutil, sin alarmas rojas gigantes
         setNotaGps('GPS no disponible. Puedes tocar directo en el mapa.');
         setTimeout(() => setNotaGps(null), 3500);
       },
@@ -231,17 +330,51 @@ export default function SelectorUbicacionInner({
     const consulta = textoBusqueda.trim();
     if (!consulta) return;
 
-    // 1. ¿Es coordenada numérica o link de Google Maps?
+    // 1. Coordenadas numéricas o link largo de Google Maps
     const coords = extraerCoordenadas(consulta);
     if (coords) {
       alCambiar(coords.lat, coords.lng);
       setTextoBusqueda('');
-      setNotaGps(`Coordenadas aplicadas: ${coords.lat}, ${coords.lng}`);
-      setTimeout(() => setNotaGps(null), 3000);
+      setNotaGps(`Ubicación exacta aplicada desde Google Maps / coords (${coords.lat}, ${coords.lng})`);
+      setTimeout(() => setNotaGps(null), 3500);
       return;
     }
 
-    // 2. ¿Coincide con algún punto clave local de Huamanga?
+    // 2. Link corto de Google Maps (ej. https://maps.app.goo.gl/...)
+    if (esUrlGoogleMaps(consulta)) {
+      setBuscando(true);
+      try {
+        const res = await fetch(
+          `/api/v1/mapa/resolver?url=${encodeURIComponent(consulta)}`
+        );
+        const data = (await res.json()) as {
+          lat?: number;
+          lng?: number;
+          error?: { mensaje?: string };
+        };
+        if (res.ok && typeof data.lat === 'number' && typeof data.lng === 'number') {
+          alCambiar(data.lat, data.lng);
+          setTextoBusqueda('');
+          setNotaGps('Enlace de Google Maps ubicado con precisión. Mueve el pin si deseas afinar la puerta.');
+          setTimeout(() => setNotaGps(null), 4000);
+          return;
+        }
+        setNotaGps(
+          data.error?.mensaje ??
+            'No se pudo leer ese enlace corto. En Google Maps mantén presionado el punto y copia las coordenadas.'
+        );
+        setTimeout(() => setNotaGps(null), 4500);
+        return;
+      } catch {
+        setNotaGps('No se pudo abrir el enlace de Google Maps. Pega las coordenadas directamente.');
+        setTimeout(() => setNotaGps(null), 4000);
+        return;
+      } finally {
+        setBuscando(false);
+      }
+    }
+
+    // 3. Punto clave local de Huamanga
     const puntoLocal = PUNTOS_REFERENCIA_HUAMANGA.find((p) =>
       p.nombre.toLowerCase().includes(consulta.toLowerCase())
     );
@@ -253,33 +386,42 @@ export default function SelectorUbicacionInner({
       return;
     }
 
-    // 3. Geocodificación por nombre en OpenStreetMap
+    // 4. Geocodificación en Huamanga / Ayacucho (OpenStreetMap)
     setBuscando(true);
     try {
-      const termino = consulta.includes('Ayacucho') || consulta.includes('Huamanga')
-        ? consulta
-        : `${consulta}, Ayacucho`;
+      const consultaNormalizada = consulta.replace(/\bJr\.?\s+/gi, 'Jirón ');
+      const termino =
+        consultaNormalizada.includes('Ayacucho') ||
+        consultaNormalizada.includes('Huamanga')
+          ? consultaNormalizada
+          : `${consultaNormalizada}, Ayacucho, Perú`;
 
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=pe&q=${encodeURIComponent(
           termino
-        )}&limit=1&viewbox=-74.25,-13.12,-74.19,-13.20`
+        )}&limit=1&viewbox=-74.26,-13.11,-74.18,-13.21`
       );
-      const data = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>;
+      const data = (await res.json()) as Array<{
+        lat: string;
+        lon: string;
+        display_name: string;
+      }>;
       if (data && data.length > 0) {
         const item = data[0];
         const nuevaLat = Number(Number(item.lat).toFixed(6));
         const nuevaLng = Number(Number(item.lon).toFixed(6));
         alCambiar(nuevaLat, nuevaLng);
         setTextoBusqueda('');
-        setNotaGps(`Punto encontrado en Huamanga`);
-        setTimeout(() => setNotaGps(null), 3000);
+        setNotaGps('Punto encontrado en Huamanga. Puedes arrastrar el pin a la puerta exacta.');
+        setTimeout(() => setNotaGps(null), 3500);
       } else {
-        setNotaGps('No se encontró esa calle. Puedes ubicarla haciendo clic en el mapa.');
-        setTimeout(() => setNotaGps(null), 4000);
+        setNotaGps(
+          'OpenStreetMap no encontró esa calle exacta. Pega el link o coordenadas de Google Maps, o toca directo en el mapa.'
+        );
+        setTimeout(() => setNotaGps(null), 4500);
       }
     } catch {
-      setNotaGps('Error al buscar. Marca el punto directamente en el mapa.');
+      setNotaGps('Error al buscar. Pega coordenadas o marca el punto directo en el mapa.');
       setTimeout(() => setNotaGps(null), 3500);
     } finally {
       setBuscando(false);
@@ -304,10 +446,9 @@ export default function SelectorUbicacionInner({
 
   return (
     <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-      {/* Barra unificada superior: Buscador + GPS + Dropdown de puntos clave */}
+      {/* Barra superior: Buscador / Google Maps + GPS + Lugares clave */}
       <div className="flex flex-col gap-2">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          {/* Buscador inteligente */}
           <div className="relative flex-1 flex items-center">
             <Search className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none" />
             <input
@@ -323,7 +464,7 @@ export default function SelectorUbicacionInner({
                   void manejarBusquedaOEntrada();
                 }
               }}
-              placeholder="Buscar calle o pegar coords (-13.16..., -74.22... o link)"
+              placeholder="Buscar jirón, pegar link de Google Maps o coords (-13.16..., -74.22...)"
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-16 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E56F0] focus:border-transparent transition"
             />
             <button
@@ -332,17 +473,16 @@ export default function SelectorUbicacionInner({
               disabled={buscando || !textoBusqueda.trim()}
               className="absolute right-1.5 h-6 rounded-lg bg-[#1E56F0] px-2 text-[11px] font-semibold text-white hover:bg-[#1545c7] disabled:opacity-40 transition"
             >
-              {buscando ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ir'}
+              {buscando ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ubicar'}
             </button>
           </div>
 
-          {/* Acciones compactas: GPS y Puntos de Referencia */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={detectarGPS}
               disabled={obteniendoGps}
-              title="Centrar en la ubicación física de tu celular o computadora"
+              title="Centrar en tu ubicación GPS"
               className="flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-semibold text-[#1E56F0] hover:bg-blue-100/70 active:scale-95 transition disabled:opacity-60"
             >
               {obteniendoGps ? (
@@ -353,7 +493,6 @@ export default function SelectorUbicacionInner({
               <span>GPS</span>
             </button>
 
-            {/* Selector desplegable de lugares de Huamanga */}
             <div className="relative">
               <select
                 aria-label="Centrar en lugar de Huamanga"
@@ -384,7 +523,6 @@ export default function SelectorUbicacionInner({
           </div>
         </div>
 
-        {/* Notificación sutil (temporal, nunca bloqueante ni roja alarmante) */}
         {notaGps && (
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-blue-700 bg-blue-50/70 rounded-lg px-2.5 py-1">
             <Compass className="h-3 w-3 shrink-0" />
@@ -392,13 +530,13 @@ export default function SelectorUbicacionInner({
           </div>
         )}
 
-        {/* Barra de Dirección Detectada Automáticamente (Reverse Geocoding) */}
+        {/* Dirección detectada automáticamente */}
         {alSugerirDireccion && (
           <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-xs">
             <div className="flex items-center gap-1.5 min-w-0">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF5A0F]" />
               <span className="text-[11px] font-medium text-slate-500 shrink-0">
-                Dirección en el mapa:
+                Dirección en mapa:
               </span>
               <span className="text-[11px] font-semibold text-[#0B1226] truncate">
                 {detectandoDireccion ? (
@@ -417,7 +555,7 @@ export default function SelectorUbicacionInner({
                   className="flex items-center gap-1 rounded-md bg-white border border-[#1E56F0] px-2 py-0.5 font-semibold text-[#1E56F0] hover:bg-blue-50 transition"
                 >
                   <Sparkles className="h-3 w-3" />
-                  Usar como dirección exacta
+                  Usar dirección
                 </button>
               )}
               <label className="flex items-center gap-1 cursor-pointer select-none text-slate-600">
@@ -432,6 +570,77 @@ export default function SelectorUbicacionInner({
             </div>
           </div>
         )}
+
+        {/* Referencia de cruce de jirones / esquina: Automático o Manual */}
+        {alCambiarReferencia && (
+          <div className="rounded-xl border border-[#D5E5FF] bg-[#F8FAFC] p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0B1226]">
+                <Signpost className="h-3.5 w-3.5 text-[#1E56F0]" />
+                Referencia (entre qué jirones o punto cercano)
+              </span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoReferencia('auto');
+                    if (referenciaSugerida) {
+                      alCambiarReferencia(referenciaSugerida);
+                    }
+                  }}
+                  className={`rounded-md px-2 py-0.5 transition ${
+                    modoReferencia === 'auto'
+                      ? 'bg-[#1E56F0] text-white'
+                      : 'text-[#64748B] hover:text-[#0B1226]'
+                  }`}
+                >
+                  Automático
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoReferencia('manual')}
+                  className={`rounded-md px-2 py-0.5 transition ${
+                    modoReferencia === 'manual'
+                      ? 'bg-[#1E56F0] text-white'
+                      : 'text-[#64748B] hover:text-[#0B1226]'
+                  }`}
+                >
+                  Escribir
+                </button>
+              </div>
+            </div>
+
+            {modoReferencia === 'auto' ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+                <span className="text-[#0B1226] truncate">
+                  {detectandoRef
+                    ? 'Detectando jirones cercanos...'
+                    : referenciaActual ||
+                      referenciaSugerida ||
+                      'Mueve el pin para detectar el cruce cercano'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setModoReferencia('manual')}
+                  className="shrink-0 text-[11px] font-semibold text-[#1E56F0] hover:underline"
+                >
+                  Editar
+                </button>
+              </div>
+            ) : (
+              <input
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                suppressHydrationWarning
+                value={referenciaActual ?? ''}
+                onChange={(e) => alCambiarReferencia(e.target.value)}
+                placeholder="Ej. Esquina Jr. 28 de Julio con Jr. Asamblea / Frente al arco"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#0B1226] outline-none focus:border-[#1E56F0]"
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {/* Contenedor del mapa Leaflet */}
@@ -440,7 +649,7 @@ export default function SelectorUbicacionInner({
       >
         <MapContainer
           center={[lat, lng]}
-          zoom={16}
+          zoom={17}
           scrollWheelZoom
           className="h-full w-full z-0"
         >
@@ -466,23 +675,27 @@ export default function SelectorUbicacionInner({
           />
         </MapContainer>
 
-        {/* Badge discreto de coordenadas en la esquina superior derecha */}
         <div className="absolute top-2 right-2 z-[400] flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-mono text-slate-700 shadow border border-slate-200/90 backdrop-blur-sm">
-          <span>{lat.toFixed(5)}, {lng.toFixed(5)}</span>
+          <span>
+            {lat.toFixed(5)}, {lng.toFixed(5)}
+          </span>
           <button
             type="button"
             onClick={copiarCoordenadas}
             title="Copiar coordenadas"
             className="ml-1 text-slate-400 hover:text-slate-700"
           >
-            {copiado ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+            {copiado ? (
+              <Check className="h-3 w-3 text-emerald-600" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
           </button>
         </div>
 
-        {/* Guía flotante centrada en la parte inferior */}
         <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-[400] flex justify-center">
           <div className="rounded-lg bg-[#0B1226]/80 px-2.5 py-1 text-center text-[10px] sm:text-[11px] font-medium text-white shadow backdrop-blur-sm">
-            📍 Haz clic o arrastra el pin exactamente en la puerta de tu local
+            📍 Haz clic o arrastra el pin directo a la puerta del negocio (también puedes pegar un link de Google Maps)
           </div>
         </div>
       </div>

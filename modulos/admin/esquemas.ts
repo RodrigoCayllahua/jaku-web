@@ -22,6 +22,7 @@ export const esquemaCrearLocalAdmin = z.object({
     .max(5000),
   rango: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   direccion: z.string().trim().min(4, 'Ingresa la dirección exacta.').max(200),
+  referencia: z.string().trim().max(200).nullable().optional(),
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),
   telefono: z.string().trim().max(30).nullable().optional(),

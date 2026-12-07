@@ -75,6 +75,7 @@ export function FormularioLocalAdmin({
     localInicial?.rango ?? 1
   );
   const [direccion, setDireccion] = useState(localInicial?.direccion ?? '');
+  const [referencia, setReferencia] = useState(localInicial?.referencia ?? '');
   const [telefono, setTelefono] = useState(localInicial?.telefono ?? '');
   const [estado, setEstado] = useState<EstadoLocal>(
     localInicial?.estado ?? 'verificado'
@@ -187,6 +188,7 @@ export function FormularioLocalAdmin({
         precio_ref: Number(precioRef),
         rango,
         direccion: direccion.trim(),
+        referencia: referencia.trim() || null,
         lat,
         lng,
         telefono: telefono.trim() || null,
@@ -390,6 +392,8 @@ export function FormularioLocalAdmin({
             }}
             alSugerirDireccion={(dir) => setDireccion(dir)}
             direccionActual={direccion}
+            referenciaActual={referencia}
+            alCambiarReferencia={setReferencia}
             alturaClase="h-80"
           />
         </div>

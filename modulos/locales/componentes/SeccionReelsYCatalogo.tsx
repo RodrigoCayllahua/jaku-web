@@ -1,19 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   ChevronLeft,
   ChevronRight,
+  Clock,
   Film,
   Flame,
   Loader2,
   Play,
   QrCode,
   Sparkles,
+  Tag,
   Utensils,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { QrVisual } from '@/compartido/componentes/QrVisual';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type {
@@ -22,31 +25,38 @@ import type {
   ReelLocal,
   TipoProductoLocal,
 } from '@/compartido/tipos';
+import { guardarQrPromoEnBilletera } from '@/compartido/utilidades/billeteraCliente';
 import { formatearMoneda } from '@/compartido/utilidades/formato';
+import { evaluarVigenciaHorarioReel } from '@/compartido/utilidades/horario';
+import { obtenerConfigCatalogoCategoria } from '@/compartido/utilidades/modulosNegocio';
 
 interface PropiedadesSeccionReelsYCatalogo {
   localId: string;
+  localSlug?: string;
   nombreLocal: string;
+  categoria?: string;
   productos: ProductoLocal[];
   reels: ReelLocal[];
   mesaActual?: string | null;
+  tituloVitrina?: string | null;
+  subtituloVitrina?: string | null;
 }
-
-const ETIQUETA_TIPO: Record<TipoProductoLocal, string> = {
-  platillo: 'Platillo',
-  servicio: 'Servicio',
-  producto: 'Producto',
-  bebida: 'Bebida',
-  combo: 'Combo',
-};
 
 export function SeccionReelsYCatalogo({
   localId,
+  localSlug = '',
   nombreLocal,
+  categoria = 'Restaurante',
   productos,
   reels,
   mesaActual,
+  tituloVitrina,
+  subtituloVitrina,
 }: PropiedadesSeccionReelsYCatalogo) {
+  const configCat = useMemo(
+    () => obtenerConfigCatalogoCategoria(categoria),
+    [categoria]
+  );
   const { perfil } = useSesionJaku();
   const [reelActivoIdx, setReelActivoIdx] = useState<number | null>(null);
   const [filtroCat, setFiltroCat] = useState<'todos' | 'tops' | TipoProductoLocal>(
@@ -60,6 +70,46 @@ export function SeccionReelsYCatalogo({
   const [generandoQr, setGenerandoQr] = useState(false);
   const [errorQr, setErrorQr] = useState<string | null>(null);
   const [qrGenerado, setQrGenerado] = useState<CodigoQrJaku | null>(null);
+
+  // Carrusel auto-deslizante inteligente (1 fijo, 2-3 bucle suave, 4+ ritmo tranquilo + manual)
+  const reelsStripRef = useRef<HTMLDivElement | null>(null);
+  const [indiceCarrusel, setIndiceCarrusel] = useState(0);
+  const [pausadoAuto, setPausadoAuto] = useState(false);
+
+  const desplazarCarruselA = (nuevoIdx: number) => {
+    setIndiceCarrusel(nuevoIdx);
+    const contenedor = reelsStripRef.current;
+    if (!contenedor) return;
+    const hijo = contenedor.children[nuevoIdx] as HTMLElement | undefined;
+    if (hijo) {
+      contenedor.scrollTo({
+        left: Math.max(0, hijo.offsetLeft - 8),
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (reels.length <= 1 || pausadoAuto || reelActivoIdx !== null || reelParaQr) {
+      return;
+    }
+    const intervaloMs = reels.length <= 3 ? 4200 : 5800;
+    const idTimer = setInterval(() => {
+      setIndiceCarrusel((prev) => {
+        const siguiente = prev + 1 >= reels.length ? 0 : prev + 1;
+        const contenedor = reelsStripRef.current;
+        const hijo = contenedor?.children[siguiente] as HTMLElement | undefined;
+        if (contenedor && hijo) {
+          contenedor.scrollTo({
+            left: Math.max(0, hijo.offsetLeft - 8),
+            behavior: 'smooth',
+          });
+        }
+        return siguiente;
+      });
+    }, intervaloMs);
+    return () => clearInterval(idTimer);
+  }, [reels.length, pausadoAuto, reelActivoIdx, reelParaQr]);
 
   useEffect(() => {
     if (reelActivoIdx === null && !reelParaQr) return;
@@ -76,13 +126,40 @@ export function SeccionReelsYCatalogo({
     return () => window.removeEventListener('keydown', onKey);
   }, [reelActivoIdx, reelParaQr]);
 
+  const tieneOfertasActivas = useMemo(
+    () => reels.some((r) => r.tipo === 'oferta' || r.precio_oferta !== null),
+    [reels]
+  );
+
+  const etiquetaSuperiorVitrina = tieneOfertasActivas
+    ? `Ofertas de ${nombreLocal}`
+    : `Reels de ${nombreLocal}`;
+
+  const tituloPublicoVitrina =
+    tituloVitrina && tituloVitrina.trim() !== ''
+      ? tituloVitrina.trim()
+      : tieneOfertasActivas
+        ? `Ofertas de ${nombreLocal}`
+        : `Reels y novedades de ${nombreLocal}`;
+
+  const subtituloPublicoVitrina =
+    subtituloVitrina && subtituloVitrina.trim() !== ''
+      ? subtituloVitrina.trim()
+      : tieneOfertasActivas
+        ? 'Promociones activas para generar tu QR de descuento y canjear en tienda'
+        : 'Videos cortos y momentos destacados del local';
+
   const tops = useMemo(() => productos.filter((p) => p.es_top), [productos]);
 
   const tiposDisponibles = useMemo(() => {
-    const set = new Set<TipoProductoLocal>();
-    productos.forEach((p) => set.add(p.tipo));
-    return Array.from(set);
-  }, [productos]);
+    const presentes = new Set<TipoProductoLocal>();
+    productos.forEach((p) => presentes.add(p.tipo));
+    const ordenados = configCat.tiposPermitidos.filter((t) => presentes.has(t));
+    for (const extra of presentes) {
+      if (!ordenados.includes(extra)) ordenados.push(extra);
+    }
+    return ordenados;
+  }, [productos, configCat]);
 
   const productosVisibles = useMemo(() => {
     if (filtroCat === 'todos') return productos;
@@ -93,13 +170,69 @@ export function SeccionReelsYCatalogo({
   const reelAbierto =
     reelActivoIdx !== null ? reels[reelActivoIdx] ?? null : null;
 
-  const abrirModalQr = (reel: ReelLocal) => {
+  const abrirModalQr = async (reel: ReelLocal) => {
     setReelActivoIdx(null);
     setErrorQr(null);
     setQrGenerado(null);
-    setClienteNombre(perfil?.nombre ?? '');
-    setClienteTelefono(perfil?.telefono ?? '');
+
+    const nombre = (perfil?.nombre ?? '').trim();
+    const tel = (perfil?.telefono ?? '').trim();
+
+    setClienteNombre(nombre);
+    setClienteTelefono(tel);
     setReelParaQr(reel);
+
+    // Si ya tiene sesión con nombre y celular completos, generar en 1 solo paso automático
+    if (nombre.length >= 2 && tel.length >= 6) {
+      setGenerandoQr(true);
+      try {
+        const res = await fetch(`/api/v1/locales/${localId}/qr-promo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reel_id: reel.id,
+            cliente_nombre: nombre,
+            cliente_telefono: tel,
+          }),
+        });
+        const data = (await res.json()) as {
+          qr?: CodigoQrJaku;
+          error?: { mensaje?: string };
+        };
+        if (res.ok && data.qr) {
+          guardarQrPromoEnBilletera({
+            id: data.qr.id,
+            localId,
+            localNombre: nombreLocal,
+            localSlug,
+            tituloPromo: data.qr.titulo_promo ?? reel.titulo,
+            tipoDescuento:
+              data.qr.tipo_descuento ?? reel.tipo_descuento ?? 'item_especifico',
+            descuentoPorcentaje:
+              data.qr.descuento_porcentaje ?? reel.descuento_porcentaje ?? null,
+            productoId: data.qr.producto_id ?? reel.producto_id ?? null,
+            productoNombre:
+              data.qr.producto_nombre ?? reel.producto_nombre ?? null,
+            precioOferta: data.qr.precio_oferta,
+            precioRegular: data.qr.precio_regular,
+            descuentoMonto: data.qr.descuento_monto,
+            codigoQr: data.qr.codigo,
+            clienteNombre: data.qr.cliente_nombre,
+            horaInicio: data.qr.hora_inicio ?? reel.hora_inicio ?? null,
+            horaFin: data.qr.hora_fin ?? reel.hora_fin ?? null,
+            expiraEn: data.qr.expira_en,
+            estado: data.qr.estado,
+            creado: data.qr.creado,
+          });
+          setQrGenerado(data.qr);
+          return;
+        }
+      } catch {
+        // En caso de fallo de red, se mantiene en el modal
+      } finally {
+        setGenerandoQr(false);
+      }
+    }
   };
 
   const generarQrPromo = async () => {
@@ -129,6 +262,44 @@ export function SeccionReelsYCatalogo({
         setErrorQr(data.error?.mensaje ?? 'No se pudo generar el QR de promo.');
         return;
       }
+
+      // Si el usuario está autenticado y completó su celular, guardarlo en su cuenta
+      if (
+        perfil &&
+        clienteTelefono.trim() &&
+        perfil.telefono !== clienteTelefono.trim()
+      ) {
+        void fetch('/api/v1/cuenta/sesion', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ telefono: clienteTelefono.trim() }),
+        }).catch(() => {});
+      }
+
+      guardarQrPromoEnBilletera({
+        id: data.qr.id,
+        localId,
+        localNombre: nombreLocal,
+        localSlug,
+        tituloPromo: data.qr.titulo_promo ?? reelParaQr.titulo,
+        tipoDescuento:
+          data.qr.tipo_descuento ?? reelParaQr.tipo_descuento ?? 'item_especifico',
+        descuentoPorcentaje:
+          data.qr.descuento_porcentaje ?? reelParaQr.descuento_porcentaje ?? null,
+        productoId: data.qr.producto_id ?? reelParaQr.producto_id ?? null,
+        productoNombre:
+          data.qr.producto_nombre ?? reelParaQr.producto_nombre ?? null,
+        precioOferta: data.qr.precio_oferta,
+        precioRegular: data.qr.precio_regular,
+        descuentoMonto: data.qr.descuento_monto,
+        codigoQr: data.qr.codigo,
+        clienteNombre: data.qr.cliente_nombre,
+        horaInicio: data.qr.hora_inicio ?? reelParaQr.hora_inicio ?? null,
+        horaFin: data.qr.hora_fin ?? reelParaQr.hora_fin ?? null,
+        expiraEn: data.qr.expira_en,
+        estado: data.qr.estado,
+        creado: data.qr.creado,
+      });
       setQrGenerado(data.qr);
     } catch {
       setErrorQr('Error de red al emitir el QR de promoción.');
@@ -173,20 +344,61 @@ export function SeccionReelsYCatalogo({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF5A0F]">
-              <Film className="h-3.5 w-3.5" aria-hidden="true" />
-              Reels y Ofertas de {nombreLocal}
+              {tieneOfertasActivas ? (
+                <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Film className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {etiquetaSuperiorVitrina}
             </span>
             <h2 className="mt-1 font-display text-xl font-bold text-[#0B1226]">
-              Promociones y novedades del momento
+              {tituloPublicoVitrina}
             </h2>
+            <p className="mt-0.5 text-xs text-[#64748B]">
+              {subtituloPublicoVitrina}
+            </p>
           </div>
           {reels.length > 0 && (
-            <span className="text-xs font-medium tabular-nums text-[#64748B]">
-              {reels.length}{' '}
-              {reels.length === 1
-                ? 'publicación activa'
-                : 'publicaciones activas'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium tabular-nums text-[#64748B]">
+                {reels.length}{' '}
+                {reels.length === 1
+                  ? 'publicación activa'
+                  : 'publicaciones activas'}
+              </span>
+              {reels.length > 1 && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Deslizar a la izquierda"
+                    onClick={() =>
+                      desplazarCarruselA(
+                        indiceCarrusel - 1 < 0
+                          ? reels.length - 1
+                          : indiceCarrusel - 1
+                      )
+                    }
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0B1226] hover:bg-slate-50"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Deslizar a la derecha"
+                    onClick={() =>
+                      desplazarCarruselA(
+                        indiceCarrusel + 1 >= reels.length
+                          ? 0
+                          : indiceCarrusel + 1
+                      )
+                    }
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0B1226] hover:bg-slate-50"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -205,101 +417,162 @@ export function SeccionReelsYCatalogo({
             </p>
           </div>
         ) : (
-          <div className="mt-4 flex gap-3.5 overflow-x-auto pb-2">
-            {reels.map((reel, idx) => {
-              const esPromoCanjeable =
-                reel.tipo === 'oferta' || reel.precio_oferta !== null;
-              return (
-                <div
-                  key={reel.id}
-                  className="flex w-44 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[#0B1226] shadow-sm sm:w-48"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setReelActivoIdx(idx)}
-                    className="group relative aspect-[9/13] w-full overflow-hidden text-left"
+          <div
+            onMouseEnter={() => setPausadoAuto(true)}
+            onMouseLeave={() => setPausadoAuto(false)}
+            onTouchStart={() => setPausadoAuto(true)}
+          >
+            <div
+              ref={reelsStripRef}
+              className="mt-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto pb-2 scroll-smooth"
+            >
+              {reels.map((reel, idx) => {
+                const esPromoCanjeable =
+                  reel.tipo === 'oferta' || reel.precio_oferta !== null;
+                const destacado = reels.length > 1 && idx === indiceCarrusel;
+                const vigencia = evaluarVigenciaHorarioReel(reel);
+                return (
+                  <div
+                    key={reel.id}
+                    className={`flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-[#0B1226] shadow-sm transition sm:w-48 ${
+                      destacado
+                        ? 'border-[#FF5A0F] ring-2 ring-[#FF5A0F]/20'
+                        : 'border-slate-200'
+                    }`}
                   >
-                    {reel.media_tipo === 'video' ? (
-                      <video
-                        src={reel.media_url}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <Image
-                        src={reel.media_url}
-                        alt={reel.titulo}
-                        fill
-                        sizes="192px"
-                        className="object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setReelActivoIdx(idx)}
+                      className="group relative aspect-[9/13] w-full overflow-hidden text-left"
+                    >
+                      {reel.media_tipo === 'video' ? (
+                        <video
+                          src={reel.media_url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <Image
+                          src={reel.media_url}
+                          alt={reel.titulo}
+                          fill
+                          sizes="192px"
+                          className="object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      )}
 
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1226]/95 via-[#0B1226]/20 to-transparent" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1226]/95 via-[#0B1226]/20 to-transparent" />
 
-                    <div className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#0B1226] shadow-sm">
-                      <Play
-                        className="h-3.5 w-3.5 fill-current"
-                        aria-hidden="true"
-                      />
-                    </div>
+                      {vigencia.textoHorario && (
+                        <div
+                          className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold shadow-xs ${
+                            vigencia.enHorarioAhora
+                              ? 'bg-emerald-500 text-white'
+                              : 'bg-amber-400 text-[#0B1226]'
+                          }`}
+                        >
+                          <Clock className="h-2.5 w-2.5" />
+                          {reel.hora_inicio}-{reel.hora_fin}
+                        </div>
+                      )}
 
-                    <div className="absolute inset-x-3 bottom-3 text-white">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#9DBDFF]">
-                        {reel.tipo === 'top'
-                          ? 'Destacado Top'
-                          : reel.tipo === 'oferta'
-                            ? 'Oferta QR'
-                            : 'Reel'}
-                      </span>
-                      <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-bold leading-snug">
-                        {reel.titulo}
-                      </h3>
-                      {reel.precio_oferta !== null && (
-                        <p className="mt-1 text-xs font-extrabold tabular-nums text-[#FF5A0F]">
-                          {formatearMoneda(reel.precio_oferta)}
-                          {reel.precio_regular !== null && (
-                            <span className="ml-1.5 font-normal text-slate-300 line-through">
-                              {formatearMoneda(reel.precio_regular)}
+                      <div className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#0B1226] shadow-sm">
+                        <Play
+                          className="h-3.5 w-3.5 fill-current"
+                          aria-hidden="true"
+                        />
+                      </div>
+
+                      <div className="absolute inset-x-3 bottom-3 text-white">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9DBDFF]">
+                          {reel.tipo === 'top'
+                            ? 'Destacado Top'
+                            : reel.tipo === 'oferta'
+                              ? 'Oferta QR'
+                              : 'Reel'}
+                        </span>
+                        <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-bold leading-snug">
+                          {reel.titulo}
+                        </h3>
+                        {reel.precio_oferta !== null && (
+                          <p className="mt-1 text-xs font-extrabold tabular-nums text-[#FF5A0F]">
+                            {formatearMoneda(reel.precio_oferta)}
+                            {reel.precio_regular !== null && (
+                              <span className="ml-1.5 font-normal text-slate-300 line-through">
+                                {formatearMoneda(reel.precio_regular)}
+                              </span>
+                            )}
+                          </p>
+                        )}
+                        {reel.tipo_descuento === 'total_porcentaje' &&
+                          reel.descuento_porcentaje && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded bg-[#FF5A0F] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                              {reel.descuento_porcentaje}% al total
                             </span>
                           )}
-                        </p>
-                      )}
-                    </div>
-                  </button>
+                        {reel.tipo_descuento === 'item_especifico' &&
+                          reel.producto_nombre && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              En: {reel.producto_nombre}
+                            </span>
+                          )}
+                      </div>
+                    </button>
 
-                  {esPromoCanjeable && (
-                    <div className="bg-white p-2">
-                      <button
-                        type="button"
-                        onClick={() => abrirModalQr(reel)}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF5A0F] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#e14d09]"
-                      >
-                        <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                        Obtener QR de promo
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    {esPromoCanjeable && (
+                      <div className="bg-white p-2">
+                        <button
+                          type="button"
+                          onClick={() => abrirModalQr(reel)}
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF5A0F] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#e14d09]"
+                        >
+                          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                          Obtener QR de promo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {reels.length > 1 && (
+              <div className="mt-2 flex items-center justify-center gap-1.5">
+                {reels.map((r, idx) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-label={`Ir a ${r.titulo}`}
+                    onClick={() => desplazarCarruselA(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === indiceCarrusel
+                        ? 'w-5 bg-[#FF5A0F]'
+                        : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </section>
 
-      {/* CATÁLOGO DE PLATILLOS, PRODUCTOS, SERVICIOS Y LOS TOPS */}
+      {/* CATÁLOGO ADAPTADO A LA CATEGORÍA DEL NEGOCIO */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
               <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
-              Carta y platos estrella
+              {configCat.tituloPublico}
             </span>
             <h2 className="mt-1 font-display text-xl font-bold text-[#0B1226]">
               Qué ofrece {nombreLocal}
             </h2>
+            <p className="mt-0.5 text-xs text-[#64748B]">
+              {configCat.subtituloPublico}
+            </p>
           </div>
 
           {productos.length > 0 && (
@@ -340,7 +613,7 @@ export function SeccionReelsYCatalogo({
                       : 'bg-slate-100 text-[#475569] hover:text-[#0B1226]'
                   }`}
                 >
-                  {ETIQUETA_TIPO[tipo]}
+                  {configCat.etiquetasPlural[tipo]}
                 </button>
               ))}
             </div>
@@ -354,11 +627,10 @@ export function SeccionReelsYCatalogo({
               aria-hidden="true"
             />
             <p className="mt-2 text-sm font-semibold text-[#0B1226]">
-              Carta o servicios aún no registrados
+              Carta o catálogo aún no registrado
             </p>
             <p className="mt-1 text-xs text-[#64748B]">
-              El establecimiento todavía no ha publicado su lista detallada de
-              platillos, productos o servicios.
+              El establecimiento todavía no ha publicado su lista detallada.
             </p>
           </div>
         ) : (
@@ -389,7 +661,7 @@ export function SeccionReelsYCatalogo({
                     <div>
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold">
                         <span className="text-[#1E56F0]">
-                          {ETIQUETA_TIPO[item.tipo]}
+                          {configCat.etiquetasSingular[item.tipo]}
                         </span>
                         {item.es_top && (
                           <>
@@ -568,6 +840,12 @@ export function SeccionReelsYCatalogo({
                       para validar tu beneficio JAKU.
                     </p>
                   )}
+                  {qrGenerado.hora_inicio && qrGenerado.hora_fin && (
+                    <p className="mt-1 font-semibold text-amber-800">
+                      Válido únicamente de {qrGenerado.hora_inicio} a{' '}
+                      {qrGenerado.hora_fin}.
+                    </p>
+                  )}
                 </div>
 
                 <QrVisual
@@ -578,13 +856,22 @@ export function SeccionReelsYCatalogo({
                   nombreArchivo={`promo-${qrGenerado.codigo}`}
                 />
 
-                <button
-                  type="button"
-                  onClick={() => setReelParaQr(null)}
-                  className="w-full rounded-xl bg-[#1E56F0] py-2.5 text-sm font-bold text-white transition hover:bg-[#1948CC]"
-                >
-                  Listo, guardar y cerrar
-                </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Link
+                    href="/cuenta/favoritos#mis-qrs"
+                    onClick={() => setReelParaQr(null)}
+                    className="flex flex-1 items-center justify-center rounded-xl border border-[#D5E5FF] bg-[#F8FAFC] py-2.5 text-xs font-bold text-[#1E56F0] hover:bg-[#E6F1FF]"
+                  >
+                    Ver en Mis QR guardados
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setReelParaQr(null)}
+                    className="flex-1 rounded-xl bg-[#1E56F0] py-2.5 text-sm font-bold text-white transition hover:bg-[#1948CC]"
+                  >
+                    Listo
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4 p-5">

@@ -19,9 +19,11 @@ import type {
   Foto,
   ItemVentaLocal,
   MesaLocal,
+  ResenaLocal,
   ReservaLocal,
   VentaLocal,
 } from '@/compartido/tipos';
+import { evaluarVigenciaHorarioReel } from '@/compartido/utilidades/horario';
 import {
   usaMesasYReservas,
   usaVentasPos,
@@ -31,7 +33,9 @@ import type {
   EntradaActualizarMesaLocal,
   EntradaActualizarReservaLocal,
   EntradaAsistenciaTrabajador,
+  EntradaCancelarReservaPublica,
   EntradaCrearMesaLocal,
+  EntradaCrearResenaPublica,
   EntradaCrearReservaPublica,
   EntradaGenerarQrPromoPublico,
   EntradaRegistrarVentaLocal,
@@ -217,6 +221,9 @@ export async function obtenerOperativoLocal(
         local_lleno: Boolean(archivo.config?.local_lleno),
         acepta_reservas: archivo.config?.acepta_reservas ?? true,
         mensaje_estado: archivo.config?.mensaje_estado ?? null,
+        referencia: archivo.config?.referencia ?? null,
+        titulo_vitrina: archivo.config?.titulo_vitrina ?? null,
+        subtitulo_vitrina: archivo.config?.subtitulo_vitrina ?? null,
       },
       mesas: Array.isArray(archivo.mesas) ? archivo.mesas : [],
     };
@@ -229,11 +236,30 @@ export async function obtenerOperativoLocal(
       local_lleno: false,
       acepta_reservas: conMesas,
       mensaje_estado: null,
+      referencia: null,
+      titulo_vitrina: null,
+      subtitulo_vitrina: null,
     },
     mesas: conMesas ? crearMesasIniciales(localId) : [],
   };
   await guardarJsonPrivado(ruta, inicial);
   return { config: inicial.config, mesas: inicial.mesas };
+}
+
+export async function guardarReferenciaDirectaLocal(
+  localId: string,
+  referencia: string | null,
+  categoria?: string
+): Promise<void> {
+  const actual = await obtenerOperativoLocal(localId, categoria);
+  await guardarJsonPrivado<EstadoMesasArchivo>(`negocios/${localId}/operativo.json`, {
+    iniciado: true,
+    config: {
+      ...actual.config,
+      referencia: referencia && referencia.trim() !== '' ? referencia.trim() : null,
+    },
+    mesas: actual.mesas,
+  });
 }
 
 export async function obtenerDisponibilidadPublicaLocal(
@@ -254,7 +280,19 @@ export async function obtenerDisponibilidadPublicaLocal(
     aceptaReservas: operativo.config.acepta_reservas && !operativo.config.local_lleno,
     mesasLibres,
     totalMesas: operativo.mesas.length,
+    mesas: conMesas
+      ? operativo.mesas.map((m) => ({
+          id: m.id,
+          numero: m.numero,
+          capacidad: m.capacidad,
+          zona: m.zona,
+          estado: operativo.config.local_lleno ? 'ocupada' : m.estado,
+        }))
+      : [],
     mensajeEstado: operativo.config.mensaje_estado,
+    referencia: operativo.config.referencia ?? null,
+    tituloVitrina: operativo.config.titulo_vitrina ?? null,
+    subtituloVitrina: operativo.config.subtitulo_vitrina ?? null,
   };
 }
 
@@ -319,6 +357,33 @@ export async function actualizarMesaOModoLocal(
   if (datos.mensaje_estado !== undefined) {
     configNueva = { ...configNueva, mensaje_estado: datos.mensaje_estado };
   }
+  if (datos.referencia !== undefined) {
+    configNueva = {
+      ...configNueva,
+      referencia:
+        datos.referencia && datos.referencia.trim() !== ''
+          ? datos.referencia.trim()
+          : null,
+    };
+  }
+  if (datos.titulo_vitrina !== undefined) {
+    configNueva = {
+      ...configNueva,
+      titulo_vitrina:
+        datos.titulo_vitrina && datos.titulo_vitrina.trim() !== ''
+          ? datos.titulo_vitrina.trim()
+          : null,
+    };
+  }
+  if (datos.subtitulo_vitrina !== undefined) {
+    configNueva = {
+      ...configNueva,
+      subtitulo_vitrina:
+        datos.subtitulo_vitrina && datos.subtitulo_vitrina.trim() !== ''
+          ? datos.subtitulo_vitrina.trim()
+          : null,
+    };
+  }
 
   let detalleAudit = '';
 
@@ -346,6 +411,13 @@ export async function actualizarMesaOModoLocal(
     detalleAudit = datos.local_lleno
       ? 'Activó modo "Local lleno" (reservas pausadas)'
       : 'Actualizó disponibilidad general de mesas y reservas';
+  } else if (
+    datos.titulo_vitrina !== undefined ||
+    datos.subtitulo_vitrina !== undefined
+  ) {
+    detalleAudit = 'Personalizó los textos de la vitrina pública de Reels y Ofertas';
+  } else if (datos.referencia !== undefined) {
+    detalleAudit = 'Actualizó la referencia de ubicación del establecimiento';
   }
 
   await guardarJsonPrivado<EstadoMesasArchivo>(`negocios/${ctx.localId}/operativo.json`, {
@@ -429,11 +501,18 @@ export async function generarQrPromoPublico(
   }
 
   const descuento =
-    reel.precio_regular !== null &&
-    reel.precio_oferta !== null &&
-    reel.precio_regular > reel.precio_oferta
-      ? redondearDinero(reel.precio_regular - reel.precio_oferta)
-      : null;
+    reel.tipo_descuento === 'total_porcentaje'
+      ? null
+      : reel.precio_regular !== null &&
+          reel.precio_oferta !== null &&
+          reel.precio_regular > reel.precio_oferta
+        ? redondearDinero(reel.precio_regular - reel.precio_oferta)
+        : null;
+
+  const vigencia = evaluarVigenciaHorarioReel(reel);
+  if (vigencia.expiradaPorFecha) {
+    throw new Error('Esta promoción ya venció.');
+  }
 
   const ahora = new Date();
   const expiraEn = reel.vigencia_hasta
@@ -447,6 +526,10 @@ export async function generarQrPromoPublico(
     tipo: 'promo',
     reel_id: reel.id,
     titulo_promo: reel.titulo,
+    tipo_descuento: reel.tipo_descuento ?? (reel.precio_oferta !== null ? 'item_especifico' : null),
+    descuento_porcentaje: reel.descuento_porcentaje ?? null,
+    producto_id: reel.producto_id ?? null,
+    producto_nombre: reel.producto_nombre ?? null,
     precio_oferta: reel.precio_oferta,
     precio_regular: reel.precio_regular,
     descuento_monto: descuento,
@@ -456,6 +539,8 @@ export async function generarQrPromoPublico(
     estado: 'pendiente',
     creado: ahora.toISOString(),
     expira_en: expiraEn,
+    hora_inicio: reel.hora_inicio ?? null,
+    hora_fin: reel.hora_fin ?? null,
     canjeado_en: null,
     canjeado_por: null,
     venta_id: null,
@@ -473,7 +558,8 @@ export async function verificarOCanjearQr(
   ctx: ContextoNegocioAutenticado,
   codigoCrudo: string,
   accion: 'verificar' | 'canjear',
-  ventaId?: string | null
+  ventaId?: string | null,
+  itemAplicado?: { id?: string | null; nombre?: string | null }
 ): Promise<{
   qr: CodigoQrJaku;
   reservaActualizada?: ReservaLocal | null;
@@ -503,6 +589,19 @@ export async function verificarOCanjearQr(
     throw new Error(`El código QR (${encontrado.codigo}) ya venció.`);
   }
 
+  if (accion === 'canjear' && encontrado.tipo === 'promo') {
+    const vigenciaHorario = evaluarVigenciaHorarioReel({
+      hora_inicio: encontrado.hora_inicio,
+      hora_fin: encontrado.hora_fin,
+      vigencia_hasta: encontrado.expira_en,
+    });
+    if (vigenciaHorario.tieneHorario && !vigenciaHorario.enHorarioAhora) {
+      throw new Error(
+        `Este cupón QR (${encontrado.codigo}) es válido únicamente de ${encontrado.hora_inicio} a ${encontrado.hora_fin}.`
+      );
+    }
+  }
+
   if (accion === 'verificar') {
     return { qr: encontrado };
   }
@@ -514,6 +613,8 @@ export async function verificarOCanjearQr(
     canjeado_en: ahora,
     canjeado_por: ctx.perfil.nombre,
     venta_id: ventaId ?? encontrado.venta_id,
+    item_aplicado_id: itemAplicado?.id !== undefined ? itemAplicado.id : (encontrado.item_aplicado_id ?? null),
+    item_aplicado_nombre: itemAplicado?.nombre !== undefined ? itemAplicado.nombre : (encontrado.item_aplicado_nombre ?? null),
   };
 
   await guardarJsonPrivado(
@@ -602,6 +703,45 @@ export async function crearReservaPublicaLocal(
     );
   }
 
+  const reservasActuales = await listarReservasLocal(localId);
+  const telNormalizado = entrada.cliente_telefono.replace(/\D/g, '');
+  if (telNormalizado.length >= 6) {
+    const activasMismoTel = reservasActuales.filter(
+      (r) =>
+        r.cliente_telefono.replace(/\D/g, '') === telNormalizado &&
+        (r.estado === 'pendiente' || r.estado === 'confirmada')
+    );
+    if (activasMismoTel.length >= 2) {
+      throw new Error(
+        'Ya tienes reservas activas en este local. Si cambiaste de planes, cancélala primero desde Mis Favoritos y Reservas.'
+      );
+    }
+    const noAsistioCount = reservasActuales.filter(
+      (r) =>
+        r.cliente_telefono.replace(/\D/g, '') === telNormalizado &&
+        r.estado === 'no_asistio'
+    ).length;
+    if (noAsistioCount >= 2) {
+      throw new Error(
+        'Tu número registra inasistencias previas en este local. Comunícate directamente por WhatsApp para coordinar.'
+      );
+    }
+  }
+
+  let mesaSeleccionada: MesaLocal | null = null;
+  if (entrada.mesa_id) {
+    const encontradaMesa = operativo.mesas.find((m) => m.id === entrada.mesa_id);
+    if (!encontradaMesa) {
+      throw new Error('La mesa elegida ya no existe.');
+    }
+    if (encontradaMesa.estado !== 'libre') {
+      throw new Error(
+        `${encontradaMesa.numero} ya fue ocupada o reservada. Elige otra mesa libre.`
+      );
+    }
+    mesaSeleccionada = encontradaMesa;
+  }
+
   const qrsActuales = await listarQrsLocal(localId);
   let codigo = generarCodigoCorto('R');
   while (qrsActuales.some((q) => q.codigo === codigo)) {
@@ -615,17 +755,40 @@ export async function crearReservaPublicaLocal(
     ? Math.max(fechaReservaMs + 6 * 60 * 60 * 1000, Date.now() + 24 * 60 * 60 * 1000)
     : Date.now() + 48 * 60 * 60 * 1000;
 
+  // Si escogió una mesa libre para las próximas 3 horas, la apartamos automáticamente en el tablero
+  let apartarMesaAhora = false;
+  if (
+    mesaSeleccionada &&
+    Number.isFinite(fechaReservaMs) &&
+    fechaReservaMs - Date.now() <= 3 * 60 * 60 * 1000
+  ) {
+    apartarMesaAhora = true;
+    const mesasActualizadas = operativo.mesas.map((m) =>
+      m.id === mesaSeleccionada!.id
+        ? { ...m, estado: 'reservada' as const, actualizado: ahora }
+        : m
+    );
+    await guardarJsonPrivado<EstadoMesasArchivo>(
+      `negocios/${localId}/operativo.json`,
+      {
+        iniciado: true,
+        config: operativo.config,
+        mesas: mesasActualizadas,
+      }
+    );
+  }
+
   const nuevaReserva: ReservaLocal = {
     id: reservaId,
     local_id: localId,
-    mesa_id: null,
-    mesa_numero: null,
+    mesa_id: mesaSeleccionada?.id ?? null,
+    mesa_numero: mesaSeleccionada?.numero ?? null,
     cliente_nombre: entrada.cliente_nombre.trim(),
     cliente_telefono: entrada.cliente_telefono.trim(),
     personas: entrada.personas,
     fecha_hora: entrada.fecha_hora,
     notas: entrada.notas?.trim() || null,
-    estado: 'pendiente',
+    estado: apartarMesaAhora ? 'confirmada' : 'pendiente',
     codigo_qr: codigo,
     creado: ahora,
     actualizado: ahora,
@@ -637,7 +800,9 @@ export async function crearReservaPublicaLocal(
     codigo,
     tipo: 'reserva',
     reel_id: null,
-    titulo_promo: `Reserva para ${entrada.personas} persona${entrada.personas === 1 ? '' : 's'}`,
+    titulo_promo: `Reserva para ${entrada.personas} persona${entrada.personas === 1 ? '' : 's'}${
+      mesaSeleccionada ? ` (${mesaSeleccionada.numero})` : ''
+    }`,
     precio_oferta: null,
     precio_regular: null,
     descuento_monto: null,
@@ -652,7 +817,6 @@ export async function crearReservaPublicaLocal(
     venta_id: null,
   };
 
-  const reservasActuales = await listarReservasLocal(localId);
   await Promise.all([
     guardarJsonPrivado(`negocios/${localId}/reservas.json`, [
       nuevaReserva,
@@ -665,6 +829,176 @@ export async function crearReservaPublicaLocal(
   ]);
 
   return { reserva: nuevaReserva, qr: nuevoQr };
+}
+
+export async function cancelarReservaPublicaLocal(
+  localId: string,
+  entrada: EntradaCancelarReservaPublica
+): Promise<{ reserva: ReservaLocal; cancelacionTardia: boolean }> {
+  const reservas = await listarReservasLocal(localId);
+  const previa = reservas.find(
+    (r) =>
+      r.id === entrada.reserva_id &&
+      r.codigo_qr?.toUpperCase() === entrada.codigo_qr.trim().toUpperCase()
+  );
+
+  if (!previa) {
+    throw new Error('No se encontró la reserva con ese código.');
+  }
+
+  if (previa.estado === 'llego') {
+    throw new Error('Esta reserva ya fue validada al llegar al local.');
+  }
+  if (previa.estado === 'cancelada') {
+    return { reserva: previa, cancelacionTardia: false };
+  }
+
+  const fechaReservaMs = new Date(previa.fecha_hora).getTime();
+  const minutosRestantes = Number.isFinite(fechaReservaMs)
+    ? (fechaReservaMs - Date.now()) / (60 * 1000)
+    : 999;
+  const cancelacionTardia = minutosRestantes < 30;
+  const ahora = new Date().toISOString();
+
+  // Liberar mesa si estaba apartada como reservada
+  if (previa.mesa_id) {
+    const operativo = await obtenerOperativoLocal(localId);
+    const mesa = operativo.mesas.find((m) => m.id === previa.mesa_id);
+    if (mesa && mesa.estado === 'reservada') {
+      await guardarJsonPrivado<EstadoMesasArchivo>(
+        `negocios/${localId}/operativo.json`,
+        {
+          iniciado: true,
+          config: operativo.config,
+          mesas: operativo.mesas.map((m) =>
+            m.id === mesa.id ? { ...m, estado: 'libre', actualizado: ahora } : m
+          ),
+        }
+      );
+    }
+  }
+
+  const motivoTexto = entrada.motivo?.trim()
+    ? `Cancelada por cliente: ${entrada.motivo.trim()}`
+    : cancelacionTardia
+      ? 'Cancelada por cliente (< 30 min antes)'
+      : 'Cancelada por cliente';
+
+  const actualizada: ReservaLocal = {
+    ...previa,
+    estado: 'cancelada',
+    notas: previa.notas ? `${previa.notas} · ${motivoTexto}` : motivoTexto,
+    actualizado: ahora,
+  };
+
+  await guardarJsonPrivado(
+    `negocios/${localId}/reservas.json`,
+    reservas.map((r) => (r.id === actualizada.id ? actualizada : r))
+  );
+
+  if (previa.codigo_qr) {
+    const qrs = await listarQrsLocal(localId);
+    await guardarJsonPrivado(
+      `negocios/${localId}/qrs.json`,
+      qrs.map((q) =>
+        q.codigo === previa.codigo_qr ? { ...q, estado: 'cancelado' } : q
+      )
+    );
+  }
+
+  await registrarAuditoriaLocal({
+    localId,
+    usuarioId: null,
+    usuarioNombre: previa.cliente_nombre,
+    usuarioRol: 'cliente_jaku',
+    modulo: 'reservas',
+    accion: 'estado',
+    entidadId: previa.id,
+    detalle: `${previa.cliente_nombre} canceló su reserva (${previa.codigo_qr})${
+      previa.mesa_numero ? ` · ${previa.mesa_numero} liberada` : ''
+    }${cancelacionTardia ? ' [tardía]' : ''}`,
+  });
+
+  return { reserva: actualizada, cancelacionTardia };
+}
+
+export async function sincronizarBilleteraCliente(entrada: {
+  reservas: Array<{ localId: string; codigoQr: string }>;
+  qrsPromo: Array<{ localId: string; codigoQr: string }>;
+}): Promise<{
+  reservas: Record<
+    string,
+    { estado: ReservaLocal['estado']; mesaNumero: string | null }
+  >;
+  qrsPromo: Record<
+    string,
+    {
+      estado: CodigoQrJaku['estado'];
+      canjeadoEn: string | null;
+      expiraEn: string;
+    }
+  >;
+}> {
+  const localesIds = Array.from(
+    new Set([
+      ...entrada.reservas.map((r) => r.localId),
+      ...entrada.qrsPromo.map((q) => q.localId),
+    ])
+  ).slice(0, 40);
+
+  const mapaReservas: Record<
+    string,
+    { estado: ReservaLocal['estado']; mesaNumero: string | null }
+  > = {};
+  const mapaQrs: Record<
+    string,
+    {
+      estado: CodigoQrJaku['estado'];
+      canjeadoEn: string | null;
+      expiraEn: string;
+    }
+  > = {};
+
+  await Promise.all(
+    localesIds.map(async (locId) => {
+      const [resList, qrList] = await Promise.all([
+        listarReservasLocal(locId),
+        listarQrsLocal(locId),
+      ]);
+
+      for (const req of entrada.reservas) {
+        if (req.localId !== locId) continue;
+        const found = resList.find(
+          (r) => r.codigo_qr?.toUpperCase() === req.codigoQr.toUpperCase()
+        );
+        if (found) {
+          mapaReservas[`${locId}:${req.codigoQr.toUpperCase()}`] = {
+            estado: found.estado,
+            mesaNumero: found.mesa_numero,
+          };
+        }
+      }
+
+      for (const req of entrada.qrsPromo) {
+        if (req.localId !== locId) continue;
+        const found = qrList.find(
+          (q) => q.codigo.toUpperCase() === req.codigoQr.toUpperCase()
+        );
+        if (found) {
+          const vencido =
+            found.estado === 'pendiente' &&
+            new Date(found.expira_en).getTime() < Date.now();
+          mapaQrs[`${locId}:${req.codigoQr.toUpperCase()}`] = {
+            estado: vencido ? 'expirado' : found.estado,
+            canjeadoEn: found.canjeado_en,
+            expiraEn: found.expira_en,
+          };
+        }
+      }
+    })
+  );
+
+  return { reservas: mapaReservas, qrsPromo: mapaQrs };
 }
 
 export async function actualizarEstadoReservaLocal(
@@ -891,11 +1225,55 @@ export async function registrarVentaOCajaLocal(
       ctx,
       datos.codigo_qr,
       'canjear',
-      ventaId
+      ventaId,
+      {
+        id: datos.item_descontado_id ?? null,
+        nombre: datos.item_descontado_nombre ?? null,
+      }
     );
     qrCanjeado = resQr.qr;
-    if (qrCanjeado.tipo === 'promo' && qrCanjeado.descuento_monto) {
-      descuentoQr = qrCanjeado.descuento_monto;
+    if (qrCanjeado.tipo === 'promo') {
+      if (
+        qrCanjeado.tipo_descuento === 'total_porcentaje' &&
+        qrCanjeado.descuento_porcentaje
+      ) {
+        descuentoQr = redondearDinero(
+          (subtotal * qrCanjeado.descuento_porcentaje) / 100
+        );
+      } else if (
+        qrCanjeado.tipo_descuento === 'item_especifico' &&
+        (datos.item_descontado_id || datos.item_descontado_nombre)
+      ) {
+        const itemEncontrado = items.find(
+          (it) =>
+            (datos.item_descontado_id &&
+              it.producto_id === datos.item_descontado_id) ||
+            (datos.item_descontado_nombre &&
+              it.nombre.toLowerCase() ===
+                datos.item_descontado_nombre.toLowerCase())
+        );
+        const precioBaseItem = itemEncontrado
+          ? itemEncontrado.precio_unitario
+          : subtotal;
+
+        if (
+          qrCanjeado.precio_regular !== null &&
+          qrCanjeado.precio_oferta !== null &&
+          qrCanjeado.precio_regular > qrCanjeado.precio_oferta
+        ) {
+          descuentoQr = redondearDinero(
+            qrCanjeado.precio_regular - qrCanjeado.precio_oferta
+          );
+        } else if (qrCanjeado.descuento_porcentaje) {
+          descuentoQr = redondearDinero(
+            (precioBaseItem * qrCanjeado.descuento_porcentaje) / 100
+          );
+        } else if (qrCanjeado.descuento_monto) {
+          descuentoQr = qrCanjeado.descuento_monto;
+        }
+      } else if (qrCanjeado.descuento_monto) {
+        descuentoQr = qrCanjeado.descuento_monto;
+      }
     }
   }
 
@@ -941,6 +1319,10 @@ export async function registrarVentaOCajaLocal(
       datos.cliente_nombre?.trim() || qrCanjeado?.cliente_nombre || null,
     vendedor_nombre: ctx.perfil.nombre,
     caja_id: cajaActiva?.id ?? null,
+    item_descontado_id:
+      datos.item_descontado_id ?? qrCanjeado?.item_aplicado_id ?? null,
+    item_descontado_nombre:
+      datos.item_descontado_nombre ?? qrCanjeado?.item_aplicado_nombre ?? null,
     estado: 'completada',
     creado: ahora,
   };
@@ -1136,4 +1518,65 @@ export async function obtenerMetricasOperativasNegocio(
       ventasValidas.reduce((acc, v) => acc + v.total, 0)
     ),
   };
+}
+
+// ============================================================================
+// 8. RESEÑAS DE CLIENTES (CON VERIFICACIÓN DE VISITA POR QR JAKU)
+// ============================================================================
+
+export async function listarResenasLocal(localId: string): Promise<ResenaLocal[]> {
+  return leerJsonPrivado<ResenaLocal[]>(`negocios/${localId}/resenas.json`, []);
+}
+
+export async function crearResenaPublicaLocal(
+  localId: string,
+  entrada: EntradaCrearResenaPublica
+): Promise<ResenaLocal> {
+  const local = await obtenerLocalVerificadoBasico(localId);
+  if (!local || local.estado !== 'verificado') {
+    throw new Error('Este negocio no está disponible para recibir reseñas.');
+  }
+
+  const codigoIngresado = entrada.codigo_qr
+    ? extraerCodigoDeTexto(entrada.codigo_qr)
+    : null;
+  let verificadoJaku = false;
+
+  if (codigoIngresado) {
+    const qrs = await listarQrsLocal(localId);
+    const encontrado = qrs.find((q) => q.codigo === codigoIngresado);
+    if (encontrado && encontrado.estado === 'canjeado') {
+      verificadoJaku = true;
+    }
+  }
+
+  const nueva: ResenaLocal = {
+    id: crypto.randomUUID(),
+    local_id: localId,
+    autor_nombre: entrada.autor_nombre.trim(),
+    calificacion: Math.min(5, Math.max(1, Math.round(entrada.calificacion))),
+    comentario: entrada.comentario.trim(),
+    verificado_jaku: verificadoJaku,
+    codigo_qr: verificadoJaku ? codigoIngresado : null,
+    creado: new Date().toISOString(),
+  };
+
+  const actuales = await listarResenasLocal(localId);
+  await guardarJsonPrivado(
+    `negocios/${localId}/resenas.json`,
+    [nueva, ...actuales].slice(0, 120)
+  );
+
+  await registrarAuditoriaLocal({
+    localId,
+    usuarioId: null,
+    usuarioNombre: nueva.autor_nombre,
+    usuarioRol: 'cliente_jaku',
+    modulo: 'resenas',
+    accion: 'crear',
+    entidadId: nueva.id,
+    detalle: `Publicó reseña (${nueva.calificacion}★${verificadoJaku ? ' · Visita verificada QR' : ''})`,
+  });
+
+  return nueva;
 }

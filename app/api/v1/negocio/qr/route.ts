@@ -53,7 +53,12 @@ export async function POST(request: NextRequest) {
     const resultado = await verificarOCanjearQr(
       auth.contexto,
       validacion.data.codigo,
-      validacion.data.accion
+      validacion.data.accion,
+      null,
+      {
+        id: validacion.data.item_aplicado_id ?? null,
+        nombre: validacion.data.item_aplicado_nombre ?? null,
+      }
     );
     const qrs = await listarQrsLocal(auth.contexto.localId);
     revalidatePath('/local/[slug]', 'page');

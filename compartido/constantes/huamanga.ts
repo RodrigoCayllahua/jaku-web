@@ -34,6 +34,7 @@ export const CATEGORIAS_LOCAL = [
   'Heladería',
   'Bar',
   'Restobar',
+  'Licorería',
   'Karaoke',
   'Discoteca',
   'Cine',

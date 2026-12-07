@@ -30,7 +30,10 @@ import type {
   EntradaActualizarLocalAdmin,
   EntradaCrearLocalAdmin,
 } from '@/modulos/admin/esquemas';
-import { obtenerMetricasOperativasNegocio } from '@/modulos/negocios/servicioOperativo';
+import {
+  obtenerMetricasOperativasNegocio,
+  obtenerOperativoLocal,
+} from '@/modulos/negocios/servicioOperativo';
 
 export interface LocalAdminConMetricas extends LocalDetalle {
   metricas: {
@@ -274,9 +277,13 @@ async function enriquecerConMetricasOperativas(
   local: LocalAdminConMetricas
 ): Promise<LocalAdminConMetricas> {
   try {
-    const op = await obtenerMetricasOperativasNegocio(local.id);
+    const [op, opConfig] = await Promise.all([
+      obtenerMetricasOperativasNegocio(local.id),
+      obtenerOperativoLocal(local.id, local.categoria),
+    ]);
     return {
       ...local,
+      referencia: opConfig.config.referencia ?? null,
       metricas: {
         ...local.metricas,
         fotosSubidas: local.fotos.length,

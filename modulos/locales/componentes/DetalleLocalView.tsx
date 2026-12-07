@@ -29,7 +29,9 @@ import { BotonCompartirWhatsApp } from '@/modulos/locales/componentes/BotonCompa
 import { BloqueReservaLocal } from '@/modulos/locales/componentes/BloqueReservaLocal';
 import { GaleriaFotos } from '@/modulos/locales/componentes/GaleriaFotos';
 import { RastreadorVista } from '@/modulos/locales/componentes/RastreadorVista';
+import { ReferenciaEmergente } from '@/modulos/locales/componentes/ReferenciaEmergente';
 import { SeccionReelsYCatalogo } from '@/modulos/locales/componentes/SeccionReelsYCatalogo';
+import { SeccionResenasLocal } from '@/modulos/locales/componentes/SeccionResenasLocal';
 
 interface PropiedadesDetalleLocal {
   local: LocalDetalle;
@@ -124,6 +126,7 @@ export function DetalleLocalView({ local, mesaActual }: PropiedadesDetalleLocal)
                 <p className="mt-0.5 text-sm font-semibold text-slate-900">
                   {local.direccion}
                 </p>
+                <ReferenciaEmergente referencia={local.referencia} />
               </div>
             </div>
 
@@ -167,6 +170,7 @@ export function DetalleLocalView({ local, mesaActual }: PropiedadesDetalleLocal)
 
         <BloqueReservaLocal
           localId={local.id}
+          localSlug={local.slug}
           nombreLocal={local.nombre}
           telefono={local.telefono}
           disponibilidad={local.disponibilidad}
@@ -174,10 +178,14 @@ export function DetalleLocalView({ local, mesaActual }: PropiedadesDetalleLocal)
 
         <SeccionReelsYCatalogo
           localId={local.id}
+          localSlug={local.slug}
           nombreLocal={local.nombre}
+          categoria={local.categoria}
           productos={local.productos ?? []}
           reels={local.reels ?? []}
           mesaActual={mesaActual}
+          tituloVitrina={local.disponibilidad?.tituloVitrina}
+          subtituloVitrina={local.disponibilidad?.subtituloVitrina}
         />
 
         <div className="grid gap-6 md:grid-cols-2">
@@ -226,12 +234,19 @@ export function DetalleLocalView({ local, mesaActual }: PropiedadesDetalleLocal)
             <MapaDetalle
               nombre={local.nombre}
               direccion={local.direccion}
+              referencia={local.referencia}
               categoria={local.categoria}
               lat={local.lat}
               lng={local.lng}
             />
           </section>
         </div>
+
+        <SeccionResenasLocal
+          localId={local.id}
+          nombreLocal={local.nombre}
+          resenasIniciales={local.resenas ?? []}
+        />
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur sm:hidden">

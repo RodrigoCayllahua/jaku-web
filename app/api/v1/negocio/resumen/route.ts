@@ -13,6 +13,7 @@ import {
   verificarAccesoNegocio,
 } from '@/modulos/negocios/servicio';
 import {
+  guardarReferenciaDirectaLocal,
   listarAsistenciaLocal,
   listarQrsLocal,
   listarReservasLocal,
@@ -114,6 +115,12 @@ export async function PATCH(request: NextRequest) {
   }
 
   try {
+    if (validacion.data.referencia !== undefined) {
+      await guardarReferenciaDirectaLocal(
+        auth.contexto.localId,
+        validacion.data.referencia ?? null
+      );
+    }
     const local = await actualizarDatosNegocioPropio(
       auth.contexto,
       validacion.data

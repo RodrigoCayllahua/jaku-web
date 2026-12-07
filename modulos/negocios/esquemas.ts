@@ -110,6 +110,32 @@ export const esquemaReelLocal = z.object({
     .nullable()
     .optional()
     .or(z.literal('').transform(() => null)),
+  hora_inicio: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora de inicio inválida (HH:MM).')
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  hora_fin: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora de fin inválida (HH:MM).')
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  tipo_descuento: z
+    .enum(['item_especifico', 'total_porcentaje', 'total_fijo'])
+    .nullable()
+    .optional(),
+  descuento_porcentaje: z.coerce
+    .number()
+    .min(1, 'El porcentaje debe ser al menos 1%.')
+    .max(100, 'El porcentaje no puede superar 100%.')
+    .nullable()
+    .optional(),
+  producto_id: z.string().nullable().optional(),
+  producto_nombre: z.string().trim().max(100).nullable().optional(),
   activo: z.boolean().default(true),
   orden: z.coerce.number().int().min(0).max(999).default(0),
 });
@@ -179,6 +205,7 @@ export const esquemaActualizarNegocioPropio = z.object({
   telefono: z.string().trim().max(25).nullable().optional(),
   precio_ref: z.coerce.number().finite().min(1).max(2000).optional(),
   direccion: z.string().trim().min(5).max(200).optional(),
+  referencia: z.string().trim().max(200).nullable().optional(),
   lat: z.coerce.number().min(-14).max(-12).optional(),
   lng: z.coerce.number().min(-75).max(-73).optional(),
   horarios: z
@@ -215,6 +242,7 @@ export const esquemaRegistroNuevoNegocio = z.object({
     .trim()
     .min(5, 'Indica la dirección completa en Huamanga.')
     .max(200),
+  referencia: z.string().trim().max(200).nullable().optional(),
   telefono: z.string().trim().max(25).nullable().optional(),
   descripcion: z.string().trim().max(800).nullable().optional(),
   lat: z.coerce.number().min(-14).max(-12),
@@ -273,6 +301,9 @@ export const esquemaActualizarMesaLocal = z.object({
   local_lleno: z.boolean().optional(),
   acepta_reservas: z.boolean().optional(),
   mensaje_estado: z.string().trim().max(120).nullable().optional(),
+  referencia: z.string().trim().max(200).nullable().optional(),
+  titulo_vitrina: z.string().trim().max(90).nullable().optional(),
+  subtitulo_vitrina: z.string().trim().max(180).nullable().optional(),
 });
 
 export const esquemaCrearReservaPublica = z.object({
@@ -288,7 +319,14 @@ export const esquemaCrearReservaPublica = z.object({
     .max(20),
   personas: z.coerce.number().int().min(1).max(20).default(2),
   fecha_hora: z.string().trim().min(8, 'Elige la fecha y hora de tu reserva.'),
+  mesa_id: z.string().trim().max(80).nullable().optional(),
   notas: z.string().trim().max(240).nullable().optional(),
+});
+
+export const esquemaCancelarReservaPublica = z.object({
+  reserva_id: z.string().min(1, 'Reserva inválida.'),
+  codigo_qr: z.string().trim().min(4, 'Código de reserva inválido.').max(40),
+  motivo: z.string().trim().max(200).nullable().optional(),
 });
 
 export const esquemaActualizarReservaLocal = z.object({
@@ -310,6 +348,8 @@ export const esquemaGenerarQrPromoPublico = z.object({
 export const esquemaValidarOCanjearQr = z.object({
   codigo: z.string().trim().min(4, 'Ingresa o escanea un código QR válido.').max(120),
   accion: z.enum(['verificar', 'canjear']).default('verificar'),
+  item_aplicado_id: z.string().nullable().optional(),
+  item_aplicado_nombre: z.string().trim().max(120).nullable().optional(),
 });
 
 export const esquemaRegistrarVentaLocal = z.object({
@@ -330,6 +370,8 @@ export const esquemaRegistrarVentaLocal = z.object({
   codigo_qr: z.string().trim().nullable().optional(),
   mesa_id: z.string().nullable().optional(),
   cliente_nombre: z.string().trim().max(80).nullable().optional(),
+  item_descontado_id: z.string().nullable().optional(),
+  item_descontado_nombre: z.string().trim().max(120).nullable().optional(),
   monto_inicial: z.coerce.number().finite().min(0).max(50000).optional(),
   monto_cierre_reportado: z.coerce.number().finite().min(0).max(100000).optional(),
   notas: z.string().trim().max(200).nullable().optional(),
@@ -338,6 +380,21 @@ export const esquemaRegistrarVentaLocal = z.object({
 export const esquemaAsistenciaTrabajador = z.object({
   trabajador_id: z.string().min(1, 'Selecciona al trabajador.'),
   accion: z.enum(['entrada', 'salida']),
+});
+
+export const esquemaCrearResenaPublica = z.object({
+  autor_nombre: z
+    .string()
+    .trim()
+    .min(2, 'Ingresa tu nombre para publicar tu reseña.')
+    .max(80),
+  calificacion: z.coerce.number().int().min(1).max(5),
+  comentario: z
+    .string()
+    .trim()
+    .min(6, 'Cuéntanos brevemente tu experiencia (mínimo 6 caracteres).')
+    .max(400),
+  codigo_qr: z.string().trim().max(30).nullable().optional(),
 });
 
 export type EntradaActualizarFotosNegocio = z.infer<
@@ -349,6 +406,9 @@ export type EntradaActualizarMesaLocal = z.infer<
 >;
 export type EntradaCrearReservaPublica = z.infer<
   typeof esquemaCrearReservaPublica
+>;
+export type EntradaCancelarReservaPublica = z.infer<
+  typeof esquemaCancelarReservaPublica
 >;
 export type EntradaActualizarReservaLocal = z.infer<
   typeof esquemaActualizarReservaLocal
@@ -362,4 +422,7 @@ export type EntradaRegistrarVentaLocal = z.infer<
 >;
 export type EntradaAsistenciaTrabajador = z.infer<
   typeof esquemaAsistenciaTrabajador
+>;
+export type EntradaCrearResenaPublica = z.infer<
+  typeof esquemaCrearResenaPublica
 >;

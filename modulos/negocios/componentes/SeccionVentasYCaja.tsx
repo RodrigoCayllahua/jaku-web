@@ -72,6 +72,13 @@ export function SeccionVentasYCaja({
   const [metodoPago, setMetodoPago] = useState<MetodoPagoVenta>('efectivo');
   const [descuentoManual, setDescuentoManual] = useState('0');
   const [qrAplicado, setQrAplicado] = useState<CodigoQrJaku | null>(null);
+  const [itemDescontado, setItemDescontado] = useState<{
+    id: string | null;
+    nombre: string;
+    descuento: number;
+  } | null>(null);
+  const [dialogoItemDescuento, setDialogoItemDescuento] =
+    useState<CodigoQrJaku | null>(null);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
 
   // Historial filtro
@@ -99,7 +106,58 @@ export function SeccionVentasYCaja({
     [carrito]
   );
 
-  const descuentoQr = qrAplicado?.descuento_monto ?? 0;
+  const descuentoQr = useMemo(() => {
+    if (!qrAplicado) return 0;
+    if (
+      qrAplicado.tipo_descuento === 'total_porcentaje' &&
+      qrAplicado.descuento_porcentaje
+    ) {
+      return (
+        Math.round(((subtotal * qrAplicado.descuento_porcentaje) / 100) * 100) /
+        100
+      );
+    }
+    if (qrAplicado.tipo_descuento === 'item_especifico') {
+      if (itemDescontado) {
+        return itemDescontado.descuento;
+      }
+      const itemEncontrado = carrito.find(
+        (it) =>
+          (qrAplicado.producto_id && it.producto_id === qrAplicado.producto_id) ||
+          (qrAplicado.producto_nombre &&
+            it.nombre
+              .toLowerCase()
+              .includes(qrAplicado.producto_nombre.toLowerCase()))
+      );
+      if (itemEncontrado) {
+        if (
+          qrAplicado.precio_regular !== null &&
+          qrAplicado.precio_oferta !== null &&
+          qrAplicado.precio_regular > qrAplicado.precio_oferta
+        ) {
+          return (
+            Math.round(
+              (qrAplicado.precio_regular - qrAplicado.precio_oferta) * 100
+            ) / 100
+          );
+        }
+        if (qrAplicado.descuento_monto) return qrAplicado.descuento_monto;
+        if (qrAplicado.descuento_porcentaje) {
+          return (
+            Math.round(
+              ((itemEncontrado.precio_unitario *
+                qrAplicado.descuento_porcentaje) /
+                100) *
+                100
+            ) / 100
+          );
+        }
+      }
+      return qrAplicado.descuento_monto ?? 0;
+    }
+    return qrAplicado.descuento_monto ?? 0;
+  }, [qrAplicado, subtotal, itemDescontado, carrito]);
+
   const descuentoExtra = Math.max(0, Number(descuentoManual) || 0);
   const descuentoTotal = Math.min(subtotal, descuentoQr + descuentoExtra);
   const totalPagar = Math.max(0, subtotal - descuentoTotal);
@@ -192,13 +250,28 @@ export function SeccionVentasYCaja({
     if (!clienteNombre.trim() && data.qr.cliente_nombre) {
       setClienteNombre(data.qr.cliente_nombre);
     }
-    setMensaje(
-      `QR ${data.qr.codigo} adjuntado (${
-        data.qr.descuento_monto
-          ? `descuento automático ${formatearMoneda(data.qr.descuento_monto)}`
-          : 'cliente identificado por JAKU'
-      }).`
-    );
+
+    if (
+      data.qr.tipo_descuento === 'item_especifico' ||
+      data.qr.producto_nombre
+    ) {
+      setDialogoItemDescuento(data.qr);
+    } else if (
+      data.qr.tipo_descuento === 'total_porcentaje' &&
+      data.qr.descuento_porcentaje
+    ) {
+      setMensaje(
+        `QR ${data.qr.codigo} adjuntado: ${data.qr.descuento_porcentaje}% de descuento directo en el ticket.`
+      );
+    } else {
+      setMensaje(
+        `QR ${data.qr.codigo} adjuntado (${
+          data.qr.descuento_monto
+            ? `descuento automático ${formatearMoneda(data.qr.descuento_monto)}`
+            : 'cliente identificado por JAKU'
+        }).`
+      );
+    }
   };
 
   const registrarVenta = async () => {
@@ -224,6 +297,10 @@ export function SeccionVentasYCaja({
           codigo_qr: qrAplicado?.codigo ?? null,
           mesa_id: mesaIdSel || null,
           cliente_nombre: clienteNombre.trim() || null,
+          item_descontado_id:
+            itemDescontado?.id || qrAplicado?.producto_id || null,
+          item_descontado_nombre:
+            itemDescontado?.nombre || qrAplicado?.producto_nombre || null,
         }),
       });
       const data = (await res.json()) as {
@@ -241,6 +318,7 @@ export function SeccionVentasYCaja({
 
       setCarrito([]);
       setQrAplicado(null);
+      setItemDescontado(null);
       setDescuentoManual('0');
       setClienteNombre('');
       setMesaIdSel('');
@@ -532,29 +610,61 @@ export function SeccionVentasYCaja({
             </div>
 
             {qrAplicado && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FF5A0F]/40 bg-[#FFF3EF] px-3 py-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <QrCode className="h-4 w-4 shrink-0 text-[#FF5A0F]" />
-                  <div>
-                    <p className="font-bold text-[#0B1226]">
-                      {qrAplicado.codigo} · {qrAplicado.cliente_nombre}
-                    </p>
-                    <p className="text-[11px] text-[#C2410C]">
-                      {qrAplicado.descuento_monto
-                        ? `Descuento aplicado: -${formatearMoneda(
-                            qrAplicado.descuento_monto
-                          )}`
-                        : qrAplicado.titulo_promo ?? 'Cliente JAKU'}
-                    </p>
+              <div className="flex flex-col gap-2 rounded-xl border border-[#FF5A0F]/40 bg-[#FFF3EF] p-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <QrCode className="h-4 w-4 shrink-0 text-[#FF5A0F]" />
+                    <div>
+                      <p className="font-bold text-[#0B1226]">
+                        {qrAplicado.codigo} · {qrAplicado.cliente_nombre}
+                      </p>
+                      <p className="text-[11px] text-[#C2410C]">
+                        {qrAplicado.tipo_descuento === 'total_porcentaje' &&
+                        qrAplicado.descuento_porcentaje
+                          ? `Descuento ${qrAplicado.descuento_porcentaje}% al total: -${formatearMoneda(
+                              descuentoQr
+                            )}`
+                          : itemDescontado
+                            ? `Descuento en ítem: "${itemDescontado.nombre}" (-${formatearMoneda(
+                                descuentoQr
+                              )})`
+                            : descuentoQr > 0
+                              ? `Descuento aplicado: -${formatearMoneda(
+                                  descuentoQr
+                                )}`
+                              : qrAplicado.titulo_promo ?? 'Beneficio JAKU'}
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQrAplicado(null);
+                      setItemDescontado(null);
+                    }}
+                    className="rounded p-1 text-[#C2410C] hover:bg-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setQrAplicado(null)}
-                  className="rounded p-1 text-[#C2410C] hover:bg-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+
+                {(qrAplicado.tipo_descuento === 'item_especifico' ||
+                  qrAplicado.producto_nombre) && (
+                  <div className="flex items-center justify-between border-t border-orange-200/60 pt-2 text-[11px]">
+                    <span className="text-[#64748B]">
+                      {itemDescontado
+                        ? `Aplicado a: ${itemDescontado.nombre}`
+                        : 'Pendiente elegir ítem a descontar'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDialogoItemDescuento(qrAplicado)}
+                      className="font-bold text-[#1E56F0] hover:underline"
+                    >
+                      {itemDescontado ? 'Cambiar ítem' : 'Elegir ítem'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -943,6 +1053,207 @@ export function SeccionVentasYCaja({
                   {modalCajaAbierto === 'abrir' ? 'Abrir caja' : 'Confirmar cierre'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DIÁLOGO INTERACTIVO: OFERTA APLICA A UN ÍTEM */}
+      {dialogoItemDescuento && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1226]/75 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 uppercase tracking-wide">
+                  Oferta por ítem
+                </span>
+                <h3 className="mt-1 font-display text-base font-extrabold text-[#0B1226]">
+                  {dialogoItemDescuento.titulo_promo ?? 'Descuento en ítem'}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  Cliente: <strong>{dialogoItemDescuento.cliente_nombre}</strong> · Código: {dialogoItemDescuento.codigo}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDialogoItemDescuento(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-[#0B1226]">
+                ¿A qué ítem del ticket deseas aplicar este descuento?
+              </p>
+              <p className="text-[11px] text-[#64748B]">
+                {dialogoItemDescuento.producto_nombre
+                  ? `Esta oferta aplica a: "${dialogoItemDescuento.producto_nombre}". Puedes aplicarla al ítem exacto del ticket, a otro ítem o al total.`
+                  : 'Selecciona cuál de los ítems de la cuenta recibirá el descuento acordado.'}
+              </p>
+            </div>
+
+            {/* Ítems del ticket actual */}
+            {carrito.length > 0 ? (
+              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                {carrito.map((item, idx) => {
+                  const esItemCoincidente =
+                    (dialogoItemDescuento.producto_id &&
+                      item.producto_id === dialogoItemDescuento.producto_id) ||
+                    (dialogoItemDescuento.producto_nombre &&
+                      item.nombre
+                        .toLowerCase()
+                        .includes(
+                          dialogoItemDescuento.producto_nombre.toLowerCase()
+                        ));
+                  const calcDesc =
+                    dialogoItemDescuento.precio_regular !== null &&
+                    dialogoItemDescuento.precio_oferta !== null &&
+                    dialogoItemDescuento.precio_regular >
+                      dialogoItemDescuento.precio_oferta
+                      ? dialogoItemDescuento.precio_regular -
+                        dialogoItemDescuento.precio_oferta
+                      : dialogoItemDescuento.descuento_porcentaje
+                        ? Math.round(
+                            ((item.precio_unitario *
+                              dialogoItemDescuento.descuento_porcentaje) /
+                              100) *
+                              100
+                          ) / 100
+                        : dialogoItemDescuento.descuento_monto ?? 0;
+
+                  return (
+                    <button
+                      key={`${item.nombre}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setItemDescontado({
+                          id: item.producto_id,
+                          nombre: item.nombre,
+                          descuento: calcDesc,
+                        });
+                        setDialogoItemDescuento(null);
+                        setMensaje(
+                          `Descuento aplicado al ítem "${item.nombre}" (${formatearMoneda(
+                            calcDesc
+                          )}).`
+                        );
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${
+                        esItemCoincidente
+                          ? 'border-[#1E56F0] bg-[#E6F1FF]/60 hover:bg-[#E6F1FF]'
+                          : 'border-slate-200 bg-[#F8FAFC] hover:border-slate-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-[#0B1226]">
+                            {item.nombre}
+                          </span>
+                          {esItemCoincidente && (
+                            <span className="rounded bg-[#1E56F0] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              Ítem de la oferta
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#64748B]">
+                          Precio en ticket {formatearMoneda(item.precio_unitario)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-extrabold text-[#FF5A0F]">
+                          -{formatearMoneda(calcDesc)}
+                        </span>
+                        <span className="block text-[10px] font-semibold text-[#1E56F0]">
+                          Aplicar aquí →
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-[#F8FAFC] p-3 text-center text-xs text-[#64748B]">
+                Aún no hay ítems cargados en el ticket actual.
+              </div>
+            )}
+
+            {/* Opción rápida: Si el ítem no está en el carrito, añadirlo en 1 clic */}
+            {dialogoItemDescuento.producto_nombre && (
+              <div className="rounded-xl border border-[#D5E5FF] bg-[#E6F1FF]/40 p-3">
+                <p className="text-xs font-semibold text-[#0B1226]">
+                  ¿El cliente solicitó {dialogoItemDescuento.producto_nombre}?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const precioNormal =
+                      dialogoItemDescuento.precio_regular ??
+                      (dialogoItemDescuento.precio_oferta
+                        ? dialogoItemDescuento.precio_oferta + 5
+                        : 15);
+                    const desc =
+                      dialogoItemDescuento.precio_regular &&
+                      dialogoItemDescuento.precio_oferta
+                        ? dialogoItemDescuento.precio_regular -
+                          dialogoItemDescuento.precio_oferta
+                        : dialogoItemDescuento.descuento_monto ?? 5;
+
+                    setCarrito((prev) => [
+                      ...prev,
+                      {
+                        producto_id: dialogoItemDescuento.producto_id ?? null,
+                        nombre: dialogoItemDescuento.producto_nombre!,
+                        precio_unitario: precioNormal,
+                        cantidad: 1,
+                      },
+                    ]);
+                    setItemDescontado({
+                      id: dialogoItemDescuento.producto_id ?? null,
+                      nombre: dialogoItemDescuento.producto_nombre!,
+                      descuento: desc,
+                    });
+                    setDialogoItemDescuento(null);
+                    setMensaje(
+                      `Se agregó "${dialogoItemDescuento.producto_nombre}" al ticket con descuento JAKU.`
+                    );
+                  }}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1E56F0] py-2 text-xs font-bold text-white hover:bg-[#1640B8]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Añadir &ldquo;{dialogoItemDescuento.producto_nombre}&rdquo; al ticket y aplicar oferta
+                </button>
+              </div>
+            )}
+
+            {/* Opciones de cierre */}
+            <div className="flex gap-2 border-t border-slate-100 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setItemDescontado(null);
+                  setDialogoItemDescuento(null);
+                }}
+                className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50"
+              >
+                Aplicar al total
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setQrAplicado(null);
+                  setItemDescontado(null);
+                  setDialogoItemDescuento(null);
+                }}
+                className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                Descartar QR
+              </button>
             </div>
           </div>
         </div>

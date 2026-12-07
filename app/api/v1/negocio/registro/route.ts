@@ -12,6 +12,7 @@ import {
 } from '@/modulos/cuentas/servicio';
 import { esquemaRegistroNuevoNegocio } from '@/modulos/negocios/esquemas';
 import { registrarNuevoNegocioConPropietario } from '@/modulos/negocios/servicio';
+import { guardarReferenciaDirectaLocal } from '@/modulos/negocios/servicioOperativo';
 
 export async function POST(request: NextRequest) {
   if (!tieneSupabaseAdmin()) {
@@ -52,6 +53,14 @@ export async function POST(request: NextRequest) {
       email: validacion.data.email,
       password: validacion.data.password,
     });
+
+    if (validacion.data.referencia) {
+      await guardarReferenciaDirectaLocal(
+        localId,
+        validacion.data.referencia,
+        validacion.data.categoria
+      );
+    }
 
     const esHttps = esPeticionHttps(request.headers, request.nextUrl.protocol);
     const cookiesParaEscribir: Array<{

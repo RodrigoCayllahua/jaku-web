@@ -159,3 +159,166 @@ export function evaluarEstadoHorarioHoy(
     diaActualLima: dia,
   };
 }
+
+export interface EstadoVigenciaOferta {
+  tieneHorario: boolean;
+  vigenteAhora: boolean;
+  expiradaPorFecha: boolean;
+  enHorarioAhora: boolean;
+  textoHorario: string | null;
+}
+
+export function evaluarVigenciaHorarioReel(
+  entrada: {
+    hora_inicio?: string | null;
+    hora_fin?: string | null;
+    vigencia_hasta?: string | null;
+  },
+  fechaReferencia: Date = new Date()
+): EstadoVigenciaOferta {
+  const expiradaPorFecha = Boolean(
+    entrada.vigencia_hasta &&
+      new Date(entrada.vigencia_hasta).getTime() < fechaReferencia.getTime()
+  );
+
+  const inicio = entrada.hora_inicio?.trim() || null;
+  const fin = entrada.hora_fin?.trim() || null;
+
+  if (!inicio || !fin) {
+    return {
+      tieneHorario: false,
+      vigenteAhora: !expiradaPorFecha,
+      expiradaPorFecha,
+      enHorarioAhora: true,
+      textoHorario: null,
+    };
+  }
+
+  const inicioMin = convertirHoraAMinutos(inicio);
+  const finMin = convertirHoraAMinutos(fin);
+  const inicioCorto = formatearHoraCorta(inicio);
+  const finCorto = formatearHoraCorta(fin);
+  const textoHorario = `Válido de ${inicioCorto} a ${finCorto}`;
+
+  if (inicioMin === null || finMin === null) {
+    return {
+      tieneHorario: false,
+      vigenteAhora: !expiradaPorFecha,
+      expiradaPorFecha,
+      enHorarioAhora: true,
+      textoHorario: null,
+    };
+  }
+
+  const { minutosDesdeMedianoche } = obtenerTiempoActualLima(fechaReferencia);
+  const enHorarioAhora =
+    finMin > inicioMin
+      ? minutosDesdeMedianoche >= inicioMin && minutosDesdeMedianoche < finMin
+      : minutosDesdeMedianoche >= inicioMin || minutosDesdeMedianoche < finMin;
+
+  return {
+    tieneHorario: true,
+    vigenteAhora: !expiradaPorFecha && enHorarioAhora,
+    expiradaPorFecha,
+    enHorarioAhora,
+    textoHorario,
+  };
+}
+
+export interface EvaluacionQrVencido {
+  vencido: boolean;
+  motivo: 'fecha' | 'horario' | 'estado' | null;
+  etiquetaVencido: string;
+  tiempoExpiradoMs: number;
+  debeEliminarse24h: boolean;
+}
+
+export function evaluarQrVencido(
+  qr: {
+    expiraEn: string;
+    horaInicio?: string | null;
+    horaFin?: string | null;
+    estado?: string;
+    creado?: string;
+  },
+  fechaReferencia: Date = new Date()
+): EvaluacionQrVencido {
+  if (qr.estado === 'canjeado') {
+    return {
+      vencido: false,
+      motivo: null,
+      etiquetaVencido: '',
+      tiempoExpiradoMs: 0,
+      debeEliminarse24h: false,
+    };
+  }
+
+  const ahoraMs = fechaReferencia.getTime();
+  const fechaExpiracionMs = new Date(qr.expiraEn).getTime();
+
+  // 1. Expirado por fecha de vigencia del negocio
+  if (Number.isFinite(fechaExpiracionMs) && ahoraMs >= fechaExpiracionMs) {
+    const tiempoExpiradoMs = ahoraMs - fechaExpiracionMs;
+    return {
+      vencido: true,
+      motivo: 'fecha',
+      etiquetaVencido: 'Venció fecha',
+      tiempoExpiradoMs,
+      debeEliminarse24h: tiempoExpiradoMs >= 24 * 60 * 60 * 1000,
+    };
+  }
+
+  // 2. Expirado por estado cancelado o expirado
+  if (qr.estado === 'cancelado' || qr.estado === 'expirado') {
+    const baseMs = Number.isFinite(fechaExpiracionMs)
+      ? fechaExpiracionMs
+      : (qr.creado ? new Date(qr.creado).getTime() : ahoraMs);
+    const tiempoExpiradoMs = Math.max(0, ahoraMs - baseMs);
+    return {
+      vencido: true,
+      motivo: 'estado',
+      etiquetaVencido: qr.estado === 'cancelado' ? 'Cancelado' : 'Vencido',
+      tiempoExpiradoMs,
+      debeEliminarse24h: tiempoExpiradoMs >= 24 * 60 * 60 * 1000,
+    };
+  }
+
+  // 3. Expirado por horario diario de la oferta del negocio (hora_inicio / hora_fin)
+  if (qr.horaInicio && qr.horaFin) {
+    const vig = evaluarVigenciaHorarioReel(
+      {
+        hora_inicio: qr.horaInicio,
+        hora_fin: qr.horaFin,
+        vigencia_hasta: qr.expiraEn,
+      },
+      fechaReferencia
+    );
+
+    if (!vig.enHorarioAhora) {
+      // Si la hora ya pasó en el día de hoy
+      const { minutosDesdeMedianoche } = obtenerTiempoActualLima(fechaReferencia);
+      const finMin = convertirHoraAMinutos(qr.horaFin) ?? 0;
+      const pasoHoy = minutosDesdeMedianoche > finMin;
+      const minutosPasados = pasoHoy ? minutosDesdeMedianoche - finMin : 1;
+      const tiempoExpiradoMs = minutosPasados * 60 * 1000;
+
+      return {
+        vencido: true,
+        motivo: 'horario',
+        etiquetaVencido: `Venció fuera de horario (${qr.horaInicio} - ${qr.horaFin})`,
+        tiempoExpiradoMs,
+        debeEliminarse24h: tiempoExpiradoMs >= 24 * 60 * 60 * 1000,
+      };
+    }
+  }
+
+  return {
+    vencido: false,
+    motivo: null,
+    etiquetaVencido: '',
+    tiempoExpiradoMs: 0,
+    debeEliminarse24h: false,
+  };
+}
+
+

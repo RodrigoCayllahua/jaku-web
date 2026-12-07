@@ -9,6 +9,8 @@ export interface PropiedadesSelectorUbicacion {
   alCambiar: (lat: number, lng: number) => void;
   alSugerirDireccion?: (direccion: string) => void;
   direccionActual?: string;
+  referenciaActual?: string;
+  alCambiarReferencia?: (referencia: string) => void;
   alturaClase?: string;
 }
 

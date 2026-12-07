@@ -14,7 +14,10 @@ import {
   listarProductosLocal,
   listarReelsLocal,
 } from '@/modulos/negocios/servicio';
-import { obtenerDisponibilidadPublicaLocal } from '@/modulos/negocios/servicioOperativo';
+import {
+  listarResenasLocal,
+  obtenerDisponibilidadPublicaLocal,
+} from '@/modulos/negocios/servicioOperativo';
 
 interface FilaLocalCruda {
   id: string;
@@ -45,12 +48,20 @@ export async function obtenerLocalVerificadoPorSlug(
   if (!tieneSupabasePublico()) {
     const mock = obtenerLocalVerificadoPorSlugMock(slug);
     if (!mock) return null;
-    const [productos, reels, disponibilidad] = await Promise.all([
+    const [productos, reels, disponibilidad, resenas] = await Promise.all([
       listarProductosLocal(mock.id, true),
       listarReelsLocal(mock.id, true),
       obtenerDisponibilidadPublicaLocal(mock.id, mock.categoria),
+      listarResenasLocal(mock.id),
     ]);
-    return { ...mock, productos, reels, disponibilidad };
+    return {
+      ...mock,
+      referencia: disponibilidad.referencia ?? null,
+      productos,
+      reels,
+      resenas,
+      disponibilidad,
+    };
   }
 
   const supabase = await crearClienteSupabaseServidor();
@@ -100,10 +111,11 @@ export async function obtenerLocalVerificadoPorSlug(
     }))
     .sort((a, b) => a.dia - b.dia);
 
-  const [productos, reels, disponibilidad] = await Promise.all([
+  const [productos, reels, disponibilidad, resenas] = await Promise.all([
     listarProductosLocal(fila.id, true),
     listarReelsLocal(fila.id, true),
     obtenerDisponibilidadPublicaLocal(fila.id, fila.categoria),
+    listarResenasLocal(fila.id),
   ]);
 
   return {
@@ -115,6 +127,7 @@ export async function obtenerLocalVerificadoPorSlug(
     precio_ref: Number(fila.precio_ref),
     rango: fila.rango as RangoPresupuesto,
     direccion: fila.direccion,
+    referencia: disponibilidad.referencia ?? null,
     telefono: fila.telefono,
     estado: fila.estado,
     actualizado: fila.actualizado,
@@ -124,6 +137,7 @@ export async function obtenerLocalVerificadoPorSlug(
     horarios: horariosOrdenados,
     productos,
     reels,
+    resenas,
     disponibilidad,
   };
 }

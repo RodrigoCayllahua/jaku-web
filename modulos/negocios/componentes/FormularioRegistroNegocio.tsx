@@ -27,6 +27,7 @@ export function FormularioRegistroNegocio() {
   const [categoria, setCategoria] = useState<string>(CATEGORIAS_LOCAL[0]);
   const [precioRef, setPrecioRef] = useState('25');
   const [direccion, setDireccion] = useState('');
+  const [referencia, setReferencia] = useState('');
   const [telefono, setTelefono] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [lat, setLat] = useState<number>(PLAZA_ARMAS_HUAMANGA.lat);
@@ -66,6 +67,7 @@ export function FormularioRegistroNegocio() {
           categoria,
           precio_ref: Number(precioRef),
           direccion: direccion.trim(),
+          referencia: referencia.trim() || null,
           telefono: telefono.trim() || null,
           descripcion: descripcion.trim() || null,
           lat,
@@ -270,6 +272,8 @@ export function FormularioRegistroNegocio() {
             }}
             alSugerirDireccion={(dir) => setDireccion(dir)}
             direccionActual={direccion}
+            referenciaActual={referencia}
+            alCambiarReferencia={(ref) => setReferencia(ref)}
             alturaClase="h-80"
           />
         </div>

@@ -490,10 +490,51 @@ export async function eliminarProductoLocal(
 // REELS, OFERTAS Y TOPS VISUALES DEL NEGOCIO
 // ============================================================================
 
+type MetadataReelExtra = {
+  hora_inicio: string | null;
+  hora_fin: string | null;
+  tipo_descuento?: import('@/compartido/tipos').TipoDescuentoOferta | null;
+  descuento_porcentaje?: number | null;
+  producto_id?: string | null;
+  producto_nombre?: string | null;
+};
+
+type MapaMetadataReels = Record<string, MetadataReelExtra>;
+
+async function leerMetadataReels(localId: string): Promise<MapaMetadataReels> {
+  return leerJsonPrivado<MapaMetadataReels>(
+    `negocios/${localId}/reels_horarios.json`,
+    {}
+  );
+}
+
+async function guardarMetadataReel(
+  localId: string,
+  reelId: string,
+  datos: MetadataReelExtra
+): Promise<void> {
+  const mapa = await leerMetadataReels(localId);
+  const tieneDatos =
+    Boolean(datos.hora_inicio && datos.hora_fin) ||
+    Boolean(datos.tipo_descuento) ||
+    Boolean(datos.descuento_porcentaje) ||
+    Boolean(datos.producto_id) ||
+    Boolean(datos.producto_nombre);
+
+  if (tieneDatos) {
+    mapa[reelId] = datos;
+  } else {
+    delete mapa[reelId];
+  }
+  await guardarJsonPrivado(`negocios/${localId}/reels_horarios.json`, mapa);
+}
+
 export async function listarReelsLocal(
   localId: string,
   soloActivos = false
 ): Promise<ReelLocal[]> {
+  const metadataMap = await leerMetadataReels(localId);
+
   if (tieneSupabaseAdmin() && (await tablaSistemaExiste('reel_local'))) {
     const admin = crearClienteSupabaseAdmin();
     let query = admin
@@ -509,17 +550,31 @@ export async function listarReelsLocal(
 
     const { data, error } = await query;
     if (!error && data) {
-      return (data as Array<Record<string, unknown>>).map((row) => ({
-        ...(row as unknown as ReelLocal),
-        precio_oferta:
-          row.precio_oferta !== null && row.precio_oferta !== undefined
-            ? Number(row.precio_oferta)
-            : null,
-        precio_regular:
-          row.precio_regular !== null && row.precio_regular !== undefined
-            ? Number(row.precio_regular)
-            : null,
-      }));
+      return (data as Array<Record<string, unknown>>).map((row) => {
+        const base = row as unknown as ReelLocal;
+        const meta = metadataMap[base.id];
+        return {
+          ...base,
+          precio_oferta:
+            row.precio_oferta !== null && row.precio_oferta !== undefined
+              ? Number(row.precio_oferta)
+              : null,
+          precio_regular:
+            row.precio_regular !== null && row.precio_regular !== undefined
+              ? Number(row.precio_regular)
+              : null,
+          hora_inicio: meta?.hora_inicio ?? base.hora_inicio ?? null,
+          hora_fin: meta?.hora_fin ?? base.hora_fin ?? null,
+          tipo_descuento:
+            meta?.tipo_descuento ??
+            base.tipo_descuento ??
+            (base.precio_oferta !== null ? 'item_especifico' : null),
+          descuento_porcentaje:
+            meta?.descuento_porcentaje ?? base.descuento_porcentaje ?? null,
+          producto_id: meta?.producto_id ?? base.producto_id ?? null,
+          producto_nombre: meta?.producto_nombre ?? base.producto_nombre ?? null,
+        };
+      });
     }
   }
 
@@ -528,10 +583,27 @@ export async function listarReelsLocal(
     []
   );
   const filtrados = soloActivos ? todos.filter((r) => r.activo) : todos;
-  return filtrados.sort((a, b) => {
-    if (a.orden !== b.orden) return a.orden - b.orden;
-    return b.creado.localeCompare(a.creado);
-  });
+  return filtrados
+    .map((r) => {
+      const meta = metadataMap[r.id];
+      return {
+        ...r,
+        hora_inicio: r.hora_inicio ?? meta?.hora_inicio ?? null,
+        hora_fin: r.hora_fin ?? meta?.hora_fin ?? null,
+        tipo_descuento:
+          r.tipo_descuento ??
+          meta?.tipo_descuento ??
+          (r.precio_oferta !== null ? 'item_especifico' : null),
+        descuento_porcentaje:
+          r.descuento_porcentaje ?? meta?.descuento_porcentaje ?? null,
+        producto_id: r.producto_id ?? meta?.producto_id ?? null,
+        producto_nombre: r.producto_nombre ?? meta?.producto_nombre ?? null,
+      };
+    })
+    .sort((a, b) => {
+      if (a.orden !== b.orden) return a.orden - b.orden;
+      return b.creado.localeCompare(a.creado);
+    });
 }
 
 export async function crearReelLocal(
@@ -539,6 +611,18 @@ export async function crearReelLocal(
   datos: EntradaReelLocal
 ): Promise<ReelLocal> {
   const ahora = new Date().toISOString();
+  const horaInicio =
+    datos.hora_inicio && datos.hora_fin ? datos.hora_inicio : null;
+  const horaFin =
+    datos.hora_inicio && datos.hora_fin ? datos.hora_fin : null;
+  const tipoDescuento =
+    datos.tipo_descuento ??
+    (datos.descuento_porcentaje
+      ? 'total_porcentaje'
+      : datos.precio_oferta !== null
+        ? 'item_especifico'
+        : null);
+
   const nuevo: ReelLocal = {
     id: crypto.randomUUID(),
     local_id: ctx.localId,
@@ -556,26 +640,61 @@ export async function crearReelLocal(
         ? Number(datos.precio_regular)
         : null,
     vigencia_hasta: datos.vigencia_hasta ?? null,
+    hora_inicio: horaInicio,
+    hora_fin: horaFin,
+    tipo_descuento: tipoDescuento,
+    descuento_porcentaje:
+      datos.descuento_porcentaje !== null && datos.descuento_porcentaje !== undefined
+        ? Number(datos.descuento_porcentaje)
+        : null,
+    producto_id: datos.producto_id ?? null,
+    producto_nombre: datos.producto_nombre ?? null,
     activo: datos.activo,
     orden: datos.orden,
     creado: ahora,
     actualizado: ahora,
   };
 
+  const metaExtra: MetadataReelExtra = {
+    hora_inicio: horaInicio,
+    hora_fin: horaFin,
+    tipo_descuento: nuevo.tipo_descuento,
+    descuento_porcentaje: nuevo.descuento_porcentaje,
+    producto_id: nuevo.producto_id,
+    producto_nombre: nuevo.producto_nombre,
+  };
+
   if (tieneSupabaseAdmin() && (await tablaSistemaExiste('reel_local'))) {
     const admin = crearClienteSupabaseAdmin();
+    const {
+      hora_inicio: _hi,
+      hora_fin: _hf,
+      tipo_descuento: _td,
+      descuento_porcentaje: _dp,
+      producto_id: _pi,
+      producto_nombre: _pn,
+      ...filaSupabase
+    } = nuevo;
+    void _hi;
+    void _hf;
+    void _td;
+    void _dp;
+    void _pi;
+    void _pn;
     const { data, error } = await admin
       .from('reel_local')
-      .insert(nuevo)
+      .insert(filaSupabase)
       .select('*')
       .single();
     if (error || !data) {
       throw new Error(error?.message ?? 'No se pudo publicar el reel u oferta.');
     }
+    await guardarMetadataReel(ctx.localId, nuevo.id, metaExtra);
   } else {
     const ruta = `negocios/${ctx.localId}/reels.json`;
     const actuales = await leerJsonPrivado<ReelLocal[]>(ruta, []);
     await guardarJsonPrivado(ruta, [nuevo, ...actuales]);
+    await guardarMetadataReel(ctx.localId, nuevo.id, metaExtra);
   }
 
   await registrarAuditoriaLocal({
@@ -586,11 +705,23 @@ export async function crearReelLocal(
     modulo: 'reels',
     accion: 'crear',
     entidadId: nuevo.id,
-    detalle: `Publicó ${nuevo.tipo} "${nuevo.titulo}"`,
+    detalle: `Publicó ${nuevo.tipo} "${nuevo.titulo}"${
+      horaInicio && horaFin ? ` (${horaInicio} - ${horaFin})` : ''
+    }${
+      nuevo.tipo_descuento === 'total_porcentaje'
+        ? ` · ${nuevo.descuento_porcentaje}% al total`
+        : nuevo.producto_nombre
+          ? ` · Aplica a ${nuevo.producto_nombre}`
+          : ''
+    }`,
     datosNuevos: {
       titulo: nuevo.titulo,
       tipo: nuevo.tipo,
       precio_oferta: nuevo.precio_oferta,
+      tipo_descuento: nuevo.tipo_descuento,
+      descuento_porcentaje: nuevo.descuento_porcentaje,
+      hora_inicio: horaInicio,
+      hora_fin: horaFin,
     },
   });
 
@@ -630,9 +761,50 @@ export async function actualizarReelLocal(
       datos.vigencia_hasta !== undefined
         ? datos.vigencia_hasta
         : previo.vigencia_hasta,
+    hora_inicio:
+      datos.hora_inicio !== undefined
+        ? datos.hora_inicio
+        : previo.hora_inicio ?? null,
+    hora_fin:
+      datos.hora_fin !== undefined ? datos.hora_fin : previo.hora_fin ?? null,
+    tipo_descuento:
+      datos.tipo_descuento !== undefined
+        ? datos.tipo_descuento
+        : previo.tipo_descuento ?? null,
+    descuento_porcentaje:
+      datos.descuento_porcentaje !== undefined
+        ? datos.descuento_porcentaje === null
+          ? null
+          : Number(datos.descuento_porcentaje)
+        : previo.descuento_porcentaje ?? null,
+    producto_id:
+      datos.producto_id !== undefined ? datos.producto_id : previo.producto_id ?? null,
+    producto_nombre:
+      datos.producto_nombre !== undefined
+        ? datos.producto_nombre
+        : previo.producto_nombre ?? null,
     activo: datos.activo !== undefined ? datos.activo : previo.activo,
     orden: datos.orden !== undefined ? datos.orden : previo.orden,
     actualizado: new Date().toISOString(),
+  };
+
+  const horarioValido =
+    actualizado.hora_inicio && actualizado.hora_fin
+      ? {
+          hora_inicio: actualizado.hora_inicio,
+          hora_fin: actualizado.hora_fin,
+        }
+      : { hora_inicio: null, hora_fin: null };
+  actualizado.hora_inicio = horarioValido.hora_inicio;
+  actualizado.hora_fin = horarioValido.hora_fin;
+
+  const metaExtra: MetadataReelExtra = {
+    hora_inicio: actualizado.hora_inicio,
+    hora_fin: actualizado.hora_fin,
+    tipo_descuento: actualizado.tipo_descuento,
+    descuento_porcentaje: actualizado.descuento_porcentaje,
+    producto_id: actualizado.producto_id,
+    producto_nombre: actualizado.producto_nombre,
   };
 
   if (tieneSupabaseAdmin() && (await tablaSistemaExiste('reel_local'))) {
@@ -655,12 +827,14 @@ export async function actualizarReelLocal(
       .eq('id', reelId)
       .eq('local_id', ctx.localId);
     if (error) return null;
+    await guardarMetadataReel(ctx.localId, reelId, metaExtra);
   } else {
     const ruta = `negocios/${ctx.localId}/reels.json`;
     await guardarJsonPrivado(
       ruta,
       actuales.map((r) => (r.id === reelId ? actualizado : r))
     );
+    await guardarMetadataReel(ctx.localId, reelId, metaExtra);
   }
 
   await registrarAuditoriaLocal({
