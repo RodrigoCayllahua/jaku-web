@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, Loader2, ArrowLeft } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
+import { Logo } from '@/compartido/componentes/Logo';
 import type { PerfilAdmin } from '@/compartido/tipos';
 import {
   guardarSesionAdminSnapshot,
@@ -107,12 +108,17 @@ export function FormularioLoginAdmin({
 
   return (
     <div className="mx-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="mb-4">
+        <BackButton fallbackHref="/" label="Volver al inicio" />
+      </div>
       <div className="mb-6 flex flex-col items-center text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
-          <Lock className="h-5 w-5" />
+        <div className="mb-3">
+          <Logo variant="claro" imgClassName="h-10 w-auto object-contain" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900">Panel Administrador JAKU</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="font-display text-xl font-extrabold text-[#0B1226]">
+          Panel Administrador JAKU
+        </h1>
+        <p className="mt-1 text-sm text-[#475569]">
           Acceso exclusivo para administradores del catálogo de Huamanga.
         </p>
       </div>
@@ -173,13 +179,7 @@ export function FormularioLoginAdmin({
       </form>
 
       <div className="mt-6 text-center">
-        <Link
-          href="/explorar"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Volver al catálogo público
-        </Link>
+        <BackButton fallbackHref="/explorar" label="Volver al catálogo público" />
       </div>
     </div>
   );

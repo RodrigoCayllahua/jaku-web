@@ -1,49 +1,72 @@
 'use client';
 
 import L from 'leaflet';
+import { obtenerSlugCategoria } from '@/compartido/utilidades/categorias';
 
-export function crearIconoLocal(simboloRango: string, seleccionado = false): L.DivIcon {
-  const fondo = seleccionado ? '#FF7A59' : '#1E56F0';
-  const borde = '#FFFFFF';
+export { obtenerSlugCategoria };
 
-  return L.divIcon({
-    className: 'jaku-pin-local',
-    html: `
-      <div style="
-        display:inline-flex;
-        align-items:center;
-        justify-content:center;
-        background:${fondo};
-        color:#ffffff;
-        border:2px solid ${borde};
-        border-radius:9999px;
-        padding:4px 9px;
-        font-size:11px;
-        font-weight:700;
-        white-space:nowrap;
-        box-shadow:0 4px 10px rgba(11,18,38,0.28);
-      ">${simboloRango}</div>
-    `,
-    iconSize: [52, 28],
-    iconAnchor: [26, 14],
-    popupAnchor: [0, -14],
-  });
+const CACHE_ICONOS_LOCAL = new Map<string, L.DivIcon>();
+let iconoUsuarioCache: L.DivIcon | null = null;
+
+function escaparHtml(valor: string): string {
+  return valor
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
+export function crearIconoDivLocal(
+  categoria: string,
+  precio: string,
+  seleccionado = false
+): L.DivIcon {
+  const slug = obtenerSlugCategoria(categoria);
+  const clave = `${slug}|${precio}|${seleccionado ? '1' : '0'}`;
+  const existente = CACHE_ICONOS_LOCAL.get(clave);
+  if (existente) {
+    return existente;
+  }
+
+  const w = seleccionado ? 50 : 36;
+  const h = Math.round((w * 54) / 42);
+  const pinUrl = `/img/pines/pin_${slug}.svg`;
+  const chipHtml = precio
+    ? `<span class="jaku-chip">${escaparHtml(precio)}</span>`
+    : '';
+
+  const icono = L.divIcon({
+    className: 'jaku-marker' + (seleccionado ? ' is-selected' : ''),
+    html: `<img src="${pinUrl}" width="${w}" height="${h}" alt="" />${chipHtml}`,
+    iconSize: [w, h],
+    iconAnchor: [w / 2, Math.round((h * 52.5) / 54)],
+    tooltipAnchor: [0, -h],
+  });
+
+  CACHE_ICONOS_LOCAL.set(clave, icono);
+  return icono;
+}
+
+export const crearIconoLocal = crearIconoDivLocal;
+
 export function crearIconoUsuario(): L.DivIcon {
-  return L.divIcon({
+  if (iconoUsuarioCache) {
+    return iconoUsuarioCache;
+  }
+  iconoUsuarioCache = L.divIcon({
     className: 'jaku-pin-usuario',
     html: `
       <div style="
         width:18px;
         height:18px;
         border-radius:9999px;
-        background:#FF7A59;
+        background:#1E56F0;
         border:3px solid #ffffff;
-        box-shadow:0 0 0 6px rgba(255,122,89,0.28);
+        box-shadow:0 0 0 6px rgba(30,86,240,0.25);
       "></div>
     `,
     iconSize: [18, 18],
     iconAnchor: [9, 9],
   });
+  return iconoUsuarioCache;
 }

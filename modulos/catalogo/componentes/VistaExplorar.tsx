@@ -58,6 +58,7 @@ export function VistaExplorar({
   const [ubicacionDenegada, setUbicacionDenegada] = useState(false);
   const [cargandoUbicacion, setCargandoUbicacion] = useState(false);
   const [radioMetros, setRadioMetros] = useState<number | undefined>(undefined);
+  const [localSeleccionadoId, setLocalSeleccionadoId] = useState<string | null>(null);
 
   const esPrimerRender = useRef(true);
   const controladorActivoRef = useRef<AbortController | null>(null);
@@ -333,6 +334,8 @@ export function VistaExplorar({
               centroLng={coords?.lng ?? PLAZA_ARMAS_HUAMANGA.lng}
               tieneUbicacionUsuario={tieneUbicacionUsuario}
               radioMetros={radioMetros}
+              localSeleccionadoId={localSeleccionadoId}
+              alSeleccionarLocal={setLocalSeleccionadoId}
             />
           ) : (
             <>

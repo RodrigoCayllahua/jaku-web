@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
 import { PiePagina } from '@/compartido/componentes/PiePagina';
 import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
@@ -38,7 +39,7 @@ export default function PaginaRestablecerPassword() {
         return;
       }
       setListo(true);
-      setTimeout(() => router.push('/acceso'), 1800);
+      setTimeout(() => router.replace('/acceso'), 1800);
     } catch {
       setError('No pudimos actualizar la contraseña. Vuelve a solicitar el enlace.');
     } finally {
@@ -49,7 +50,10 @@ export default function PaginaRestablecerPassword() {
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <EncabezadoPrincipal />
-      <main className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-12">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12">
+        <div className="mb-4">
+          <BackButton fallbackHref="/" label="Volver al inicio" />
+        </div>
         <div className="w-full rounded-2xl border border-[#D5E5FF] bg-white p-6 shadow-sm sm:p-8">
           <h1 className="font-display text-2xl font-extrabold text-[#0B1226]">
             Nueva contraseña

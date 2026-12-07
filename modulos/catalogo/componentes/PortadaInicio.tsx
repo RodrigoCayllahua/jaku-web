@@ -41,6 +41,7 @@ export function PortadaInicio({
 }: PropiedadesPortadaInicio) {
   const router = useRouter();
   const [consulta, setConsulta] = useState('');
+  const [localSeleccionadoId, setLocalSeleccionadoId] = useState<string | null>(null);
 
   const manejarBusqueda = (e: FormEvent) => {
     e.preventDefault();
@@ -57,7 +58,7 @@ export function PortadaInicio({
       <section className="relative overflow-hidden bg-gradient-to-b from-[#E6F1FF]/60 via-[#F8FAFC] to-[#F8FAFC] px-4 py-16 sm:px-6 sm:py-24">
         <div className="mx-auto max-w-4xl text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#D5E5FF] bg-white px-4 py-1.5 text-xs font-bold text-[#1E56F0] shadow-xs">
-            <MapPin className="h-3.5 w-3.5 text-[#FF7A59]" />
+            <MapPin className="h-3.5 w-3.5 text-[#FF5A0F]" />
             Descubrimiento local en Huamanga, Ayacucho
           </div>
 
@@ -176,7 +177,7 @@ export function PortadaInicio({
       <section className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex items-end justify-between">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#FF7A59]">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#FF5A0F]">
               Recomendados en Huamanga
             </span>
             <h2 className="font-display text-2xl font-extrabold text-[#0B1226] sm:text-3xl">
@@ -218,7 +219,7 @@ export function PortadaInicio({
                   href="/mapa"
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0B1226] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1A2647]"
                 >
-                  <Compass className="h-4 w-4 text-[#FF7A59]" />
+                  <Compass className="h-4 w-4 text-[#FF5A0F]" />
                   Abrir mapa interactivo completo
                 </Link>
               </div>
@@ -229,6 +230,8 @@ export function PortadaInicio({
                 <MapaLocales
                   locales={localesDestacados.slice(0, 5)}
                   tieneUbicacionUsuario={false}
+                  localSeleccionadoId={localSeleccionadoId}
+                  alSeleccionarLocal={setLocalSeleccionadoId}
                 />
               </div>
             </div>

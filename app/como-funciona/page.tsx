@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, Compass, MapPin, Wallet } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
 import { PiePagina } from '@/compartido/componentes/PiePagina';
 
@@ -10,7 +11,10 @@ export default function PaginaComoFunciona() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <EncabezadoPrincipal />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
+        <div className="mb-6">
+          <BackButton fallbackHref="/" label="Volver" />
+        </div>
         <div className="space-y-3">
           <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
             Guía de uso JAKU
@@ -58,7 +62,7 @@ export default function PaginaComoFunciona() {
                   <Icono className="h-7 w-7" />
                 </div>
                 <div className="space-y-1.5">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#FF7A59]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#FF5A0F]">
                     Paso {item.paso}
                   </span>
                   <h2 className="font-display text-xl font-bold text-[#0B1226]">

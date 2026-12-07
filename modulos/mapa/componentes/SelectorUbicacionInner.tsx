@@ -19,11 +19,12 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { crearIconoLocal } from '@/modulos/mapa/iconos';
+import { crearIconoDivLocal } from '@/modulos/mapa/iconos';
 
 export interface PropiedadesSelectorUbicacionInner {
   lat: number;
   lng: number;
+  categoria?: string;
   alCambiar: (lat: number, lng: number) => void;
   alSugerirDireccion?: (direccion: string) => void;
   direccionActual?: string;
@@ -123,12 +124,16 @@ function ManejadorEventosMapa({
 export default function SelectorUbicacionInner({
   lat,
   lng,
+  categoria = 'otros',
   alCambiar,
   alSugerirDireccion,
   direccionActual,
   alturaClase = 'h-80',
 }: PropiedadesSelectorUbicacionInner) {
-  const icono = useMemo(() => crearIconoLocal('PIN', true), []);
+  const icono = useMemo(
+    () => crearIconoDivLocal(categoria, '', true),
+    [categoria]
+  );
 
   const [obteniendoGps, setObteniendoGps] = useState(false);
   const [notaGps, setNotaGps] = useState<string | null>(null);
@@ -307,6 +312,9 @@ export default function SelectorUbicacionInner({
             <Search className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none" />
             <input
               type="text"
+              autoComplete="off"
+              spellCheck={false}
+              suppressHydrationWarning
               value={textoBusqueda}
               onChange={(e) => setTextoBusqueda(e.target.value)}
               onKeyDown={(e) => {
@@ -388,7 +396,7 @@ export default function SelectorUbicacionInner({
         {alSugerirDireccion && (
           <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-xs">
             <div className="flex items-center gap-1.5 min-w-0">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF7A59]" />
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF5A0F]" />
               <span className="text-[11px] font-medium text-slate-500 shrink-0">
                 Dirección en el mapa:
               </span>

@@ -7,8 +7,12 @@ interface PropiedadesMapaLocales {
   locales: LocalBusqueda[];
   centroLat?: number;
   centroLng?: number;
+  usuarioLat?: number;
+  usuarioLng?: number;
   tieneUbicacionUsuario: boolean;
   radioMetros?: number;
+  localSeleccionadoId?: string | null;
+  alSeleccionarLocal?: (id: string) => void;
 }
 
 const MapaLocalesDinamico = dynamic(

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Compass, Heart, Loader2 } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
 import { PiePagina } from '@/compartido/componentes/PiePagina';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
@@ -51,7 +52,10 @@ export default function PaginaFavoritosUsuario() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <EncabezadoPrincipal />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mb-5">
+          <BackButton fallbackHref="/" label="Volver" />
+        </div>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-extrabold text-[#0B1226] sm:text-3xl">
@@ -77,7 +81,7 @@ export default function PaginaFavoritosUsuario() {
           </div>
         ) : !perfil ? (
           <div className="rounded-2xl border border-[#D5E5FF] bg-white p-10 text-center">
-            <Heart className="mx-auto h-10 w-10 text-[#FF7A59]" />
+            <Heart className="mx-auto h-10 w-10 text-[#FF5A0F]" />
             <h2 className="mt-3 font-display text-xl font-bold text-[#0B1226]">
               ¡Únete a JAKU!
             </h2>

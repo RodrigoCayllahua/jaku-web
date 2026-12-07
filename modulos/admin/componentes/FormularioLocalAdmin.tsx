@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import Image from 'next/image';
 import { Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import {
   CATEGORIAS_LOCAL,
   NOMBRES_DIAS_CORTOS,
@@ -94,6 +95,16 @@ export function FormularioLocalAdmin({
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        alCancelar();
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [alCancelar]);
 
   const manejarCambioPrecio = (valor: string) => {
     setPrecioRef(valor);
@@ -230,14 +241,22 @@ export function FormularioLocalAdmin({
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
-        <h2 className="text-lg font-bold text-slate-900">
-          {esEdicion ? `Editar: ${localInicial?.nombre}` : 'Nuevo local aliado'}
-        </h2>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="flex items-center gap-3">
+          <BackButton
+            fallbackHref="/admin?tab=negocios"
+            onClick={alCancelar}
+            label="Volver"
+          />
+          <h2 className="font-display text-lg font-bold text-[#0B1226]">
+            {esEdicion ? `Editar: ${localInicial?.nombre}` : 'Nuevo local aliado'}
+          </h2>
+        </div>
         <button
           type="button"
           onClick={alCancelar}
-          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          aria-label="Cerrar editor"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E56F0]"
         >
           <X className="h-5 w-5" />
         </button>
@@ -364,6 +383,7 @@ export function FormularioLocalAdmin({
           <SelectorUbicacion
             lat={lat}
             lng={lng}
+            categoria={categoria}
             alCambiar={(nuevaLat, nuevaLng) => {
               setLat(nuevaLat);
               setLng(nuevaLng);
@@ -522,18 +542,23 @@ export function FormularioLocalAdmin({
             </select>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <BackButton
+              fallbackHref="/admin?tab=negocios"
+              onClick={alCancelar}
+              label="Volver"
+            />
             <button
               type="button"
               onClick={alCancelar}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={guardando || subiendoFoto}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1E56F0] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#1640B8] disabled:opacity-60"
             >
               {guardando ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

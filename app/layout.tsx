@@ -24,12 +24,26 @@ export const metadata: Metadata = {
   },
   description:
     'Descubre dónde ir, qué hacer y cuánto gastar en Huamanga, Ayacucho. Encuentra restaurantes, cafés, bares, miradores y más según tu presupuesto por persona.',
+  icons: {
+    icon: [
+      { url: '/icons/favicon.ico' },
+      { url: '/icons/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png' }],
+  },
+  openGraph: {
+    title: 'JAKU | Tu plan ideal en Huamanga',
+    description: 'Descubre dónde ir, qué hacer y cuánto gastar en Huamanga, Ayacucho.',
+    images: [{ url: '/icons/og_image_1200x630.png', width: 1200, height: 630, alt: 'JAKU Huamanga' }],
+    locale: 'es_PE',
+    type: 'website',
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#1E56F0',
+  themeColor: '#E6F1FF',
 };
 
 export default function RootLayout({

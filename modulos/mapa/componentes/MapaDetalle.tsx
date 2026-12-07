@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 interface PropiedadesMapaDetalle {
   nombre: string;
   direccion: string;
+  categoria?: string;
   lat: number;
   lng: number;
 }

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 export interface PropiedadesSelectorUbicacion {
   lat: number;
   lng: number;
+  categoria?: string;
   alCambiar: (lat: number, lng: number) => void;
   alSugerirDireccion?: (direccion: string) => void;
   direccionActual?: string;

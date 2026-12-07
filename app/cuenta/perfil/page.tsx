@@ -10,6 +10,7 @@ import {
   Save,
   User,
 } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
 import { PiePagina } from '@/compartido/componentes/PiePagina';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
@@ -83,7 +84,7 @@ function FormularioPerfil({
             href="/cuenta/favoritos"
             className="inline-flex items-center gap-2 rounded-xl border border-[#D5E5FF] bg-white px-4 py-2 text-xs font-semibold text-[#0B1226] hover:bg-[#E6F1FF]/60"
           >
-            <Heart className="h-4 w-4 text-[#FF7A59]" />
+            <Heart className="h-4 w-4 text-[#FF5A0F]" />
             Favoritos ({favoritosCount})
           </Link>
           {perfil.local_id && (
@@ -179,7 +180,10 @@ export default function PaginaPerfilUsuario() {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <EncabezadoPrincipal />
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mb-5">
+          <BackButton fallbackHref="/" label="Volver" />
+        </div>
         {cargando ? (
           <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12">
             <Loader2 className="h-6 w-6 animate-spin text-[#1E56F0]" />

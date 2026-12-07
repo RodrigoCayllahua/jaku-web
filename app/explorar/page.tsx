@@ -1,4 +1,5 @@
 import { LIMITE_PAGINA_CATALOGO } from '@/compartido/constantes/huamanga';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { EncabezadoPrincipal } from '@/compartido/componentes/EncabezadoPrincipal';
 import { PiePagina } from '@/compartido/componentes/PiePagina';
 import { buscarLocalesCatalogo } from '@/modulos/catalogo/servicio';
@@ -54,6 +55,12 @@ export default async function PaginaExplorar({
       <EncabezadoPrincipal />
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
+        <div>
+          <BackButton
+            fallbackHref={categoriaParam ? '/categorias' : '/'}
+            label={categoriaParam ? 'Volver a categorías' : 'Volver'}
+          />
+        </div>
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0B1226] sm:text-3xl">
             Explorar lugares en Huamanga

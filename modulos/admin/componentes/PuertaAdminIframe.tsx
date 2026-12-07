@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Loader2 } from 'lucide-react';
 import type { PerfilAdmin } from '@/compartido/tipos';
@@ -13,6 +13,15 @@ import {
 import { FormularioLoginAdmin } from '@/modulos/admin/componentes/FormularioLoginAdmin';
 import type { LocalAdminConMetricas } from '@/modulos/admin/servicio';
 
+const CargadorPanel = (
+  <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4">
+    <div className="flex items-center gap-2.5 text-sm font-medium text-[#475569]">
+      <Loader2 className="h-5 w-5 animate-spin text-[#1E56F0]" />
+      Abriendo panel de administración...
+    </div>
+  </main>
+);
+
 const PanelAdminViewDinamico = dynamic(
   () =>
     import('@/modulos/admin/componentes/PanelAdminView').then(
@@ -20,20 +29,13 @@ const PanelAdminViewDinamico = dynamic(
     ),
   {
     ssr: false,
-    loading: () => (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-          Abriendo panel de administración...
-        </div>
-      </main>
-    ),
+    loading: () => CargadorPanel,
   }
 );
 
 export function PuertaAdminIframe() {
   const [autorizado, setAutorizado] = useState(false);
-  const [restaurandoSesion, setRestaurandoSesion] = useState(false);
+  const [verificandoSesion, setVerificandoSesion] = useState(true);
   const [perfil, setPerfil] = useState<PerfilAdmin | null>(null);
   const [locales, setLocales] = useState<LocalAdminConMetricas[]>([]);
 
@@ -42,7 +44,14 @@ export function PuertaAdminIframe() {
     const token = obtenerTokenAdmin();
 
     if (!token) {
-      return;
+      queueMicrotask(() => {
+        if (!cancelado) {
+          setVerificandoSesion(false);
+        }
+      });
+      return () => {
+        cancelado = true;
+      };
     }
 
     const snapshot = leerSesionAdminSnapshot();
@@ -52,6 +61,7 @@ export function PuertaAdminIframe() {
           setPerfil(snapshot.perfil);
           setLocales(snapshot.locales);
           setAutorizado(true);
+          setVerificandoSesion(false);
         }
       });
       return () => {
@@ -61,10 +71,6 @@ export function PuertaAdminIframe() {
 
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), 5000);
-
-    queueMicrotask(() => {
-      if (!cancelado) setRestaurandoSesion(true);
-    });
 
     const verificar = async () => {
       try {
@@ -97,7 +103,7 @@ export function PuertaAdminIframe() {
         limpiarTokenAdmin();
       } finally {
         clearTimeout(temporizador);
-        if (!cancelado) setRestaurandoSesion(false);
+        if (!cancelado) setVerificandoSesion(false);
       }
     };
 
@@ -110,31 +116,31 @@ export function PuertaAdminIframe() {
     };
   }, []);
 
+  if (verificandoSesion) {
+    return CargadorPanel;
+  }
+
   if (autorizado && perfil) {
     return (
-      <PanelAdminViewDinamico
-        perfilAdmin={perfil}
-        localesIniciales={locales}
-        alCerrarSesion={() => {
-          setPerfil(null);
-          setLocales([]);
-          setAutorizado(false);
-        }}
-      />
+      <Suspense fallback={CargadorPanel}>
+        <PanelAdminViewDinamico
+          perfilAdmin={perfil}
+          localesIniciales={locales}
+          alCerrarSesion={() => {
+            setPerfil(null);
+            setLocales([]);
+            setAutorizado(false);
+          }}
+        />
+      </Suspense>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
-      {restaurandoSesion && (
-        <div className="mb-4 inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-medium text-blue-700">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Restaurando sesión guardada...
-        </div>
-      )}
+    <main className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] px-4 py-12">
       <FormularioLoginAdmin
         alLoginExitoso={({ perfil: nuevoPerfil, locales: nuevosLocales }) => {
-          setRestaurandoSesion(false);
+          setVerificandoSesion(false);
           setPerfil(nuevoPerfil);
           setLocales(nuevosLocales);
           setAutorizado(true);

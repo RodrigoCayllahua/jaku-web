@@ -14,6 +14,7 @@ import {
   CATEGORIAS_LOCAL,
   PLAZA_ARMAS_HUAMANGA,
 } from '@/compartido/constantes/huamanga';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type { PerfilUsuario } from '@/compartido/tipos';
 import { SelectorUbicacion } from '@/modulos/mapa/componentes/SelectorUbicacion';
@@ -98,7 +99,7 @@ export function FormularioRegistroNegocio() {
 
       setExito(true);
       setTimeout(() => {
-        router.push('/mi-negocio');
+        router.replace('/mi-negocio');
         router.refresh();
       }, 900);
     } catch {
@@ -256,12 +257,13 @@ export function FormularioRegistroNegocio() {
 
         <div>
           <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#0B1226]">
-            <MapPin className="h-4 w-4 text-[#FF7A59]" />
+            <MapPin className="h-4 w-4 text-[#FF5A0F]" />
             Ubicación exacta del local en el mapa de Huamanga
           </p>
           <SelectorUbicacion
             lat={lat}
             lng={lng}
+            categoria={categoria}
             alCambiar={(nuevaLat, nuevaLng) => {
               setLat(nuevaLat);
               setLng(nuevaLng);
@@ -356,12 +358,7 @@ export function FormularioRegistroNegocio() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        <Link
-          href="/"
-          className="text-sm font-semibold text-[#475569] hover:text-[#1E56F0]"
-        >
-          Volver al inicio
-        </Link>
+        <BackButton fallbackHref="/" label="Volver al inicio" />
         <button
           type="submit"
           disabled={enviando}

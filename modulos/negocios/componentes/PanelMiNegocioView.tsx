@@ -4,12 +4,16 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
 } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { BackButton } from '@/compartido/componentes/BackButton';
+import { Logo } from '@/compartido/componentes/Logo';
 import {
   BadgeCheck,
   Building2,
@@ -90,6 +94,11 @@ const ETIQUETAS_ROL_NEGOCIO: Record<RolNegocio, string> = {
 };
 
 export function PanelMiNegocioView() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const historialInternoRef = useRef(0);
+
   const {
     perfil,
     cargando: cargandoSesion,
@@ -105,8 +114,41 @@ export function PanelMiNegocioView() {
   const [autenticando, setAutenticando] = useState(false);
   const [errorLogin, setErrorLogin] = useState<string | null>(null);
 
-  // Estado del workspace
-  const [seccion, setSeccion] = useState<SeccionPanel>('resumen');
+  // Estado del workspace sincronizado con URL (?sec=...) para permitir Atrás
+  const secParam = searchParams.get('sec');
+  const seccion: SeccionPanel =
+    secParam === 'catalogo' ||
+    secParam === 'reels' ||
+    secParam === 'trabajadores' ||
+    secParam === 'auditoria'
+      ? secParam
+      : 'resumen';
+
+  const irASeccion = useCallback(
+    (nuevaSeccion: SeccionPanel) => {
+      const sp = new URLSearchParams();
+      if (nuevaSeccion !== 'resumen') {
+        sp.set('sec', nuevaSeccion);
+      }
+      const qs = sp.toString();
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (nuevaSeccion !== seccion) {
+        historialInternoRef.current += 1;
+        router.push(url, { scroll: false });
+      }
+    },
+    [pathname, router, seccion]
+  );
+
+  const volverEnNegocio = useCallback(() => {
+    if (historialInternoRef.current > 0) {
+      historialInternoRef.current -= 1;
+      router.back();
+      return;
+    }
+    router.push(pathname, { scroll: false });
+  }, [pathname, router]);
+
   const [cargandoDatos, setCargandoDatos] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [datos, setDatos] = useState<ResumenNegocioPayload | null>(null);
@@ -174,6 +216,22 @@ export function PanelMiNegocioView() {
   // Estado Auditoría
   const [filtroModAud, setFiltroModAud] = useState<'todos' | ModuloAuditoriaLocal>('todos');
   const [busquedaAud, setBusquedaAud] = useState('');
+
+  useEffect(() => {
+    if (!formProdAbierto && !formReelAbierto && !formTrabAbierto) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (formProdAbierto) setFormProdAbierto(false);
+        if (formReelAbierto) setFormReelAbierto(false);
+        if (formTrabAbierto) {
+          setFormTrabAbierto(false);
+          setTrabEditando(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [formProdAbierto, formReelAbierto, formTrabAbierto]);
 
   const hidratarFormularioLocal = useCallback((local: LocalAdminConMetricas) => {
     setEditDesc(local.descripcion ?? '');
@@ -697,6 +755,9 @@ export function PanelMiNegocioView() {
       <div className="mx-auto flex w-full max-w-4xl flex-1 items-center px-4 py-12 sm:px-6">
         <div className="grid w-full gap-8 rounded-2xl border border-[#D5E5FF] bg-white p-6 shadow-sm sm:p-8 md:grid-cols-12">
           <div className="md:col-span-7">
+            <div className="mb-4">
+              <Logo variant="claro" imgClassName="h-9 w-auto object-contain" />
+            </div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
               Portal Independiente de Negocios
             </span>
@@ -778,7 +839,7 @@ export function PanelMiNegocioView() {
 
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 md:col-span-5">
             <div>
-              <Building2 className="h-7 w-7 text-[#FF7A59]" />
+              <Building2 className="h-7 w-7 text-[#FF5A0F]" />
               <h2 className="mt-3 font-display text-lg font-bold text-[#0B1226]">
                 ¿Aún no registras tu negocio?
               </h2>
@@ -795,12 +856,11 @@ export function PanelMiNegocioView() {
               >
                 Registrar mi negocio
               </Link>
-              <Link
-                href="/explorar"
-                className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-[#475569]"
-              >
-                Volver a explorar lugares
-              </Link>
+              <BackButton
+                fallbackHref="/"
+                label="Volver al inicio"
+                className="w-full justify-center"
+              />
             </div>
           </div>
         </div>
@@ -875,6 +935,12 @@ export function PanelMiNegocioView() {
       {/* Sidebar workspace (260px) */}
       <aside className="w-full shrink-0 lg:w-64">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+            <Logo variant="claro" imgClassName="h-7 w-auto object-contain" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1E56F0]">
+              Mi Negocio
+            </span>
+          </div>
           <div className="border-b border-slate-100 pb-4">
             <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
               <span>{datos.local.categoria}</span>
@@ -908,7 +974,7 @@ export function PanelMiNegocioView() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSeccion(item.id)}
+                    onClick={() => irASeccion(item.id)}
                     className={`flex min-h-[40px] shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition sm:text-sm ${
                       activo
                         ? 'bg-[#1E56F0] text-white'
@@ -959,18 +1025,25 @@ export function PanelMiNegocioView() {
       <main className="min-w-0 flex-1 space-y-6">
         {/* Top Breadcrumb Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4">
-          <div className="text-xs text-[#64748B]">
-            <span>Mi Negocio</span>
-            <span className="mx-1.5">/</span>
-            <span className="font-semibold text-[#0B1226]">
-              {itemsMenu.find((m) => m.id === seccion)?.label}
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <BackButton
+              fallbackHref="/"
+              label="Volver"
+              onClick={seccion !== 'resumen' ? volverEnNegocio : undefined}
+            />
+            <div className="text-xs text-[#64748B]">
+              <span>Mi Negocio</span>
+              <span className="mx-1.5">&gt;</span>
+              <span className="font-semibold text-[#0B1226]">
+                {itemsMenu.find((m) => m.id === seccion)?.label}
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                setSeccion('catalogo');
+                irASeccion('catalogo');
                 abrirFormProducto();
               }}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0B1226] hover:border-[#1E56F0]"
@@ -981,7 +1054,7 @@ export function PanelMiNegocioView() {
             <button
               type="button"
               onClick={() => {
-                setSeccion('reels');
+                irASeccion('reels');
                 abrirFormReel();
               }}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1E56F0] px-3.5 text-xs font-semibold text-white hover:bg-[#1640B8]"
@@ -1108,6 +1181,7 @@ export function PanelMiNegocioView() {
                 <SelectorUbicacion
                   lat={editLat}
                   lng={editLng}
+                  categoria={datos.local.categoria}
                   alCambiar={(nuevaLat, nuevaLng) => {
                     if (esGerencia) {
                       setEditLat(nuevaLat);
@@ -1491,7 +1565,7 @@ export function PanelMiNegocioView() {
                           onClick={() => void alternarTopProducto(prod)}
                           className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
                             prod.es_top
-                              ? 'border-[#FF7A59] bg-[#FFF3EF] text-[#C2410C]'
+                              ? 'border-[#FF5A0F] bg-[#FFF2EC] text-[#C2410C]'
                               : 'border-slate-200 bg-white text-[#475569]'
                           }`}
                         >
@@ -1739,7 +1813,7 @@ export function PanelMiNegocioView() {
 
             {datos.reels.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-                <Sparkles className="mx-auto h-9 w-9 text-[#FF7A59]" />
+                <Sparkles className="mx-auto h-9 w-9 text-[#FF5A0F]" />
                 <h3 className="mt-3 font-display text-base font-bold text-[#0B1226]">
                   Sin reels ni ofertas publicadas
                 </h3>
@@ -1782,7 +1856,7 @@ export function PanelMiNegocioView() {
                           {reel.titulo}
                         </h3>
                         {reel.precio_oferta !== null && (
-                          <p className="text-xs font-bold tabular-nums text-[#FF7A59]">
+                          <p className="text-xs font-bold tabular-nums text-[#FF5A0F]">
                             {formatearMoneda(reel.precio_oferta)}
                             {reel.precio_regular !== null && (
                               <span className="ml-2 text-slate-300 line-through">
@@ -2110,6 +2184,9 @@ export function PanelMiNegocioView() {
                   value={busquedaAud}
                   onChange={(e) => setBusquedaAud(e.target.value)}
                   placeholder="Buscar por acción o responsable..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  suppressHydrationWarning
                   className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] pl-9 pr-3 text-xs"
                 />
               </div>

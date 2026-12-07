@@ -91,6 +91,7 @@ export function ExperienciaPrincipal({
   const [ubicacionDenegada, setUbicacionDenegada] = useState(false);
   const [cargandoUbicacion, setCargandoUbicacion] = useState(false);
   const [radioMetros, setRadioMetros] = useState<number | undefined>(undefined);
+  const [localSeleccionadoId, setLocalSeleccionadoId] = useState<string | null>(null);
 
   const esPrimerRender = useRef(true);
   const controladorActivoRef = useRef<AbortController | null>(null);
@@ -338,7 +339,7 @@ export function ExperienciaPrincipal({
           <div className="grid items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="flex flex-col justify-center lg:col-span-7">
               <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1E56F0]">
-                <MapPin className="h-3.5 w-3.5 text-[#FF7A59]" aria-hidden="true" />
+                <MapPin className="h-3.5 w-3.5 text-[#FF5A0F]" aria-hidden="true" />
                 Huamanga, Ayacucho · Descubre sin registrarte
               </p>
 
@@ -429,14 +430,14 @@ export function ExperienciaPrincipal({
                     disabled={cargandoUbicacion}
                     className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                       coords
-                        ? 'border-[#FF7A59] bg-[#FFF3EF] text-[#C2410C]'
-                        : 'border-slate-200 bg-white text-[#475569] hover:border-[#FF7A59] hover:text-[#0B1226]'
+                        ? 'border-[#FF5A0F] bg-[#FFF3EF] text-[#C2410C]'
+                        : 'border-slate-200 bg-white text-[#475569] hover:border-[#FF5A0F] hover:text-[#0B1226]'
                     }`}
                   >
                     {cargandoUbicacion ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A59]" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF5A0F]" />
                     ) : (
-                      <LocateFixed className="h-3.5 w-3.5 text-[#FF7A59]" />
+                      <LocateFixed className="h-3.5 w-3.5 text-[#FF5A0F]" />
                     )}
                     {coords ? 'Lugares cercanos activos' : 'Buscar cerca de mí'}
                   </button>
@@ -814,6 +815,8 @@ export function ExperienciaPrincipal({
               centroLng={coords?.lng ?? PLAZA_ARMAS_HUAMANGA.lng}
               tieneUbicacionUsuario={tieneUbicacionUsuario}
               radioMetros={radioMetros}
+              localSeleccionadoId={localSeleccionadoId}
+              alSeleccionarLocal={setLocalSeleccionadoId}
             />
           ) : (
             <>
@@ -867,8 +870,8 @@ export function ExperienciaPrincipal({
                 disabled={cargandoUbicacion}
                 className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
                   tieneUbicacionUsuario
-                    ? 'border-[#FF7A59] bg-[#FF7A59] text-white shadow-sm'
-                    : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#FF7A59]'
+                    ? 'border-[#FF5A0F] bg-[#FF5A0F] text-white shadow-sm'
+                    : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#FF5A0F]'
                 }`}
               >
                 {cargandoUbicacion ? (
@@ -918,6 +921,8 @@ export function ExperienciaPrincipal({
               centroLng={coords?.lng ?? PLAZA_ARMAS_HUAMANGA.lng}
               tieneUbicacionUsuario={tieneUbicacionUsuario}
               radioMetros={radioMetros}
+              localSeleccionadoId={localSeleccionadoId}
+              alSeleccionarLocal={setLocalSeleccionadoId}
             />
           </div>
         </div>
@@ -982,7 +987,7 @@ export function ExperienciaPrincipal({
         <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#D5E5FF] bg-[#E6F1FF] p-8 md:flex-row md:items-center md:p-10">
           <div className="max-w-xl">
             <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1E56F0]">
-              <Store className="h-4 w-4 text-[#FF7A59]" aria-hidden="true" />
+              <Store className="h-4 w-4 text-[#FF5A0F]" aria-hidden="true" />
               Comunidad de negocios locales
             </span>
             <h2 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-[#0B1226] sm:text-3xl">

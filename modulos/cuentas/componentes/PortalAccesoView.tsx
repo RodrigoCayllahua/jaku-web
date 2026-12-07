@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,7 +13,8 @@ import {
   Mail,
   UserPlus,
 } from 'lucide-react';
-import { LogoJaku } from '@/compartido/componentes/LogoJaku';
+import { Logo } from '@/compartido/componentes/Logo';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 import type { PerfilUsuario } from '@/compartido/tipos';
 import { guardarTokenAdmin } from '@/modulos/admin/clienteAuth';
@@ -40,6 +41,15 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
   const [error, setError] = useState<string | null>(null);
   const [mensajeOk, setMensajeOk] = useState<string | null>(null);
   const [verLegal, setVerLegal] = useState<'terminos' | 'privacidad' | null>(null);
+
+  useEffect(() => {
+    if (!verLegal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVerLegal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [verLegal]);
 
   const cambiarModo = (nuevo: ModoAcceso) => {
     setModo(nuevo);
@@ -92,7 +102,7 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
       }
 
       const destino = data.destino ?? (data.perfil.local_id ? '/mi-negocio' : '/explorar');
-      router.push(destino);
+      router.replace(destino);
       router.refresh();
     } catch {
       setError('Ocurrió un error de conexión al iniciar sesión. Inténtalo de nuevo.');
@@ -159,7 +169,7 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
         accessToken: data.accessToken ?? null,
       });
 
-      router.push('/explorar');
+      router.replace('/explorar');
       router.refresh();
     } catch {
       setError('Ocurrió un error al registrar la cuenta.');
@@ -205,13 +215,16 @@ export function PortalAccesoView({ modoInicial }: PropiedadesPortalAcceso) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col items-center justify-center px-4 py-12 sm:px-6">
       <div className="w-full rounded-3xl border border-[#D5E5FF] bg-white p-7 shadow-sm sm:p-9">
+        <div className="mb-6">
+          <BackButton fallbackHref="/" label="Volver al inicio" />
+        </div>
         {/* Logotipo JAKU destacado */}
         <div className="flex flex-col items-center text-center">
           <Link
             href="/"
             className="inline-flex focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E56F0]"
           >
-            <LogoJaku variante="completo" fondo="claro" />
+            <Logo variant="claro" imgClassName="h-10 w-auto object-contain" />
           </Link>
           <h1 className="mt-5 font-display text-2xl font-extrabold text-[#0B1226]">
             {modo === 'login' && 'Iniciar sesión'}

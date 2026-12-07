@@ -25,12 +25,12 @@ export function BotonFavorito({
         aria-pressed={guardado}
         className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
           guardado
-            ? 'border-[#FF7A59] bg-[#FFF3EF] text-[#C2410C]'
-            : 'border-slate-200 bg-white text-[#0B1226] hover:border-[#FF7A59] hover:text-[#C2410C]'
+            ? 'border-[#FF5A0F] bg-[#FFF3EF] text-[#C2410C]'
+            : 'border-slate-200 bg-white text-[#0B1226] hover:border-[#FF5A0F] hover:text-[#C2410C]'
         } ${className}`}
       >
         <Heart
-          className={`h-4 w-4 ${guardado ? 'fill-[#FF7A59] text-[#FF7A59]' : ''}`}
+          className={`h-4 w-4 ${guardado ? 'fill-[#FF5A0F] text-[#FF5A0F]' : ''}`}
           aria-hidden="true"
         />
         {guardado ? 'En favoritos' : 'Guardar favorito'}
@@ -53,7 +53,7 @@ export function BotonFavorito({
     >
       <Heart
         className={`h-4.5 w-4.5 transition-colors ${
-          guardado ? 'fill-[#FF7A59] text-[#FF7A59]' : 'text-[#475569]'
+          guardado ? 'fill-[#FF5A0F] text-[#FF5A0F]' : 'text-[#475569]'
         }`}
         aria-hidden="true"
       />

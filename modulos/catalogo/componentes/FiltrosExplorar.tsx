@@ -160,6 +160,9 @@ export function FiltrosExplorar({
             min={1}
             step={1}
             inputMode="numeric"
+            autoComplete="off"
+            spellCheck={false}
+            suppressHydrationWarning
             placeholder="Ej. 25"
             value={precioMaxTexto}
             onChange={(e) => alCambiarPrecioMax(e.target.value)}
@@ -220,8 +223,8 @@ export function FiltrosExplorar({
               disabled={cargandoUbicacion}
               className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                 cercaniaActiva
-                  ? 'border-[#FF7A59] bg-[#FF7A59] text-white shadow-sm'
-                  : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#FF7A59] hover:bg-[#FFF3EF]'
+                  ? 'border-[#FF5A0F] bg-[#FF5A0F] text-white shadow-sm'
+                  : 'border-slate-200 bg-[#F8FAFC] text-[#0B1226] hover:border-[#FF5A0F] hover:bg-[#FFF3EF]'
               }`}
             >
               {cargandoUbicacion ? (

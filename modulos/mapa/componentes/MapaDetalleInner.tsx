@@ -3,11 +3,12 @@
 import 'leaflet/dist/leaflet.css';
 import { useMemo } from 'react';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
-import { crearIconoLocal } from '@/modulos/mapa/iconos';
+import { crearIconoDivLocal } from '@/modulos/mapa/iconos';
 
 interface PropiedadesMapaDetalleInner {
   nombre: string;
   direccion: string;
+  categoria?: string;
   lat: number;
   lng: number;
 }
@@ -15,10 +16,14 @@ interface PropiedadesMapaDetalleInner {
 export default function MapaDetalleInner({
   nombre,
   direccion,
+  categoria = 'otros',
   lat,
   lng,
 }: PropiedadesMapaDetalleInner) {
-  const icono = useMemo(() => crearIconoLocal('JAKU', true), []);
+  const icono = useMemo(
+    () => crearIconoDivLocal(categoria, '', true),
+    [categoria]
+  );
 
   return (
     <div className="h-64 w-full overflow-hidden rounded-xl border border-slate-200">

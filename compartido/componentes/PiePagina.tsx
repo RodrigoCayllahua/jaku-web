@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { LogoJaku } from '@/compartido/componentes/LogoJaku';
+import { Logo } from '@/compartido/componentes/Logo';
 
 export function PiePagina() {
   return (
@@ -7,7 +7,7 @@ export function PiePagina() {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div className="space-y-3">
-            <LogoJaku variante="completo" fondo="oscuro" />
+            <Logo variant="oscuro" imgClassName="h-10 w-auto object-contain" />
             <p className="max-w-md text-sm leading-relaxed text-slate-300">
               Tu plan ideal en Huamanga, según tu presupuesto y cercanía.
             </p>

@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BadgeCheck,
   Building2,
@@ -21,13 +21,14 @@ import {
   MapPin,
   Plus,
   Search,
-  ShieldCheck,
   Store,
   Trash2,
   TrendingUp,
   Users,
   X,
 } from 'lucide-react';
+import { BackButton } from '@/compartido/componentes/BackButton';
+import { Logo } from '@/compartido/componentes/Logo';
 import type {
   CuentaSistemaResumen,
   EstadoLocal,
@@ -56,6 +57,14 @@ type PestanaAdmin =
   | 'administradores'
   | 'auditoria';
 
+const ETIQUETAS_PESTANA_ADMIN: Record<PestanaAdmin, string> = {
+  dashboard: 'Dashboard Global',
+  sedes: 'Sedes Operativas',
+  negocios: 'Supervisión de Negocios',
+  administradores: 'Administradores y Cuentas',
+  auditoria: 'Auditoría Global',
+};
+
 interface SedeOperativaConConteo extends SedeOperativa {
   negociosCount: number;
 }
@@ -66,7 +75,10 @@ export function PanelAdminView({
   alCerrarSesion,
 }: PropiedadesPanelAdminView) {
   const router = useRouter();
-  const [pestanaActiva, setPestanaActiva] = useState<PestanaAdmin>('dashboard');
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const historialInternoRef = useRef(0);
+
   const [modoVistaNegocios, setModoVistaNegocios] = useState<'lista' | 'cuadricula'>('lista');
 
   const [locales, setLocales] =
@@ -75,11 +87,82 @@ export function PanelAdminView({
   const [filtroEstado, setFiltroEstado] = useState<'todos' | EstadoLocal>(
     'todos'
   );
-  const [mostrandoFormulario, setMostrandoFormulario] = useState(false);
-  const [localEditando, setLocalEditando] =
-    useState<LocalAdminConMetricas | null>(null);
-  const [localSupervisado, setLocalSupervisado] =
-    useState<LocalAdminConMetricas | null>(null);
+
+  const tabParam = searchParams.get('tab');
+  const pestanaActiva: PestanaAdmin =
+    tabParam === 'sedes' ||
+    tabParam === 'negocios' ||
+    tabParam === 'administradores' ||
+    tabParam === 'auditoria'
+      ? tabParam
+      : 'dashboard';
+
+  const vistaParam = searchParams.get('vista');
+  const editIdParam = searchParams.get('id');
+  const supervisarIdParam = searchParams.get('supervisar');
+
+  const mostrandoFormulario =
+    pestanaActiva === 'negocios' &&
+    (vistaParam === 'crear' || (vistaParam === 'editar' && Boolean(editIdParam)));
+
+  const localEditando = useMemo(() => {
+    if (pestanaActiva !== 'negocios' || vistaParam !== 'editar' || !editIdParam) {
+      return null;
+    }
+    return locales.find((l) => l.id === editIdParam) ?? null;
+  }, [pestanaActiva, vistaParam, editIdParam, locales]);
+
+  const localSupervisado = useMemo(() => {
+    if (!supervisarIdParam) return null;
+    return locales.find((l) => l.id === supervisarIdParam) ?? null;
+  }, [supervisarIdParam, locales]);
+
+  const construirUrlAdmin = useCallback(
+    (params: {
+      tab?: PestanaAdmin;
+      vista?: 'crear' | 'editar' | null;
+      id?: string | null;
+      supervisar?: string | null;
+    }) => {
+      const sp = new URLSearchParams();
+      if (params.tab && params.tab !== 'dashboard') {
+        sp.set('tab', params.tab);
+      }
+      if (params.vista) {
+        sp.set('vista', params.vista);
+      }
+      if (params.id) {
+        sp.set('id', params.id);
+      }
+      if (params.supervisar) {
+        sp.set('supervisar', params.supervisar);
+      }
+      const qs = sp.toString();
+      return qs ? `${pathname}?${qs}` : pathname;
+    },
+    [pathname]
+  );
+
+  const navegarConHistorial = useCallback(
+    (url: string) => {
+      historialInternoRef.current += 1;
+      router.push(url, { scroll: false });
+    },
+    [router]
+  );
+
+  const volverEnPanel = useCallback(
+    (fallbackUrl: string) => {
+      if (historialInternoRef.current > 0) {
+        historialInternoRef.current -= 1;
+        router.back();
+        return;
+      }
+      router.push(fallbackUrl, { scroll: false });
+    },
+    [router]
+  );
+
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [confirmandoEliminarId, setConfirmandoEliminarId] = useState<
     string | null
@@ -218,6 +301,36 @@ export function PanelAdminView({
     };
   }, []);
 
+  useEffect(() => {
+    const manejarEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (localAccesoModal) {
+        setLocalAccesoModal(null);
+        return;
+      }
+      if (modalSedeAbierto) {
+        setModalSedeAbierto(false);
+        return;
+      }
+      if (modalCuentaAbierto) {
+        setModalCuentaAbierto(false);
+        return;
+      }
+      if (localSupervisado) {
+        volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
+      }
+    };
+    window.addEventListener('keydown', manejarEscape);
+    return () => window.removeEventListener('keydown', manejarEscape);
+  }, [
+    localAccesoModal,
+    modalSedeAbierto,
+    modalCuentaAbierto,
+    localSupervisado,
+    volverEnPanel,
+    construirUrlAdmin,
+  ]);
+
   // Métricas ejecutivas
   const totalLocales = locales.length;
   const verificados = locales.filter((l) => l.estado === 'verificado').length;
@@ -276,9 +389,6 @@ export function PanelAdminView({
         setLocales((prev) =>
           prev.map((item) => (item.id === local.id ? data.local! : item))
         );
-        if (localSupervisado?.id === local.id) {
-          setLocalSupervisado(data.local);
-        }
       }
     } finally {
       setProcesandoId(null);
@@ -297,7 +407,7 @@ export function PanelAdminView({
         setLocales((prev) => prev.filter((item) => item.id !== local.id));
         setConfirmandoEliminarId(null);
         if (localSupervisado?.id === local.id) {
-          setLocalSupervisado(null);
+          volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
         }
       }
     } finally {
@@ -552,15 +662,13 @@ export function PanelAdminView({
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 shadow-xs backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1E56F0] text-white shadow-xs">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
+            <Logo variant="claro" imgClassName="h-8 w-auto object-contain sm:h-9" />
+            <div className="border-l border-slate-200 pl-3">
               <div className="flex items-center gap-2">
-                <span className="font-display text-base font-extrabold text-[#0B1226]">
-                  JAKU · Panel Super Admin
+                <span className="font-display text-sm font-extrabold text-[#0B1226] sm:text-base">
+                  Panel Super Admin
                 </span>
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1E56F0]">
+                <span className="rounded-full bg-[#E6F1FF] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1E56F0]">
                   Global
                 </span>
               </div>
@@ -608,8 +716,9 @@ export function PanelAdminView({
                   key={tab.id}
                   type="button"
                   onClick={() => {
-                    setPestanaActiva(tab.id);
-                    setMostrandoFormulario(false);
+                    if (tab.id !== pestanaActiva || mostrandoFormulario) {
+                      navegarConHistorial(construirUrlAdmin({ tab: tab.id }));
+                    }
                   }}
                   className={`inline-flex items-center gap-2 border-b-2 px-1 py-3.5 text-xs font-semibold transition ${
                     activo
@@ -627,6 +736,61 @@ export function PanelAdminView({
       </div>
 
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+        {(pestanaActiva !== 'dashboard' || mostrandoFormulario) && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <BackButton
+                fallbackHref="/admin"
+                label="Volver"
+                onClick={() =>
+                  volverEnPanel(
+                    mostrandoFormulario
+                      ? construirUrlAdmin({ tab: 'negocios' })
+                      : construirUrlAdmin({ tab: 'dashboard' })
+                  )
+                }
+              />
+              <nav
+                aria-label="Ruta de navegación"
+                className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B]"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    navegarConHistorial(construirUrlAdmin({ tab: 'dashboard' }))
+                  }
+                  className="font-semibold text-[#1E56F0] hover:underline"
+                >
+                  Panel
+                </button>
+                <span aria-hidden="true">&gt;</span>
+                {mostrandoFormulario ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navegarConHistorial(construirUrlAdmin({ tab: 'negocios' }))
+                      }
+                      className="font-semibold text-[#1E56F0] hover:underline"
+                    >
+                      Supervisión de Negocios
+                    </button>
+                    <span aria-hidden="true">&gt;</span>
+                    <span className="font-semibold text-[#0B1226]">
+                      {localEditando
+                        ? `Editar: ${localEditando.nombre}`
+                        : 'Nuevo negocio'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-[#0B1226]">
+                    {ETIQUETAS_PESTANA_ADMIN[pestanaActiva]}
+                  </span>
+                )}
+              </nav>
+            </div>
+          </div>
+        )}
         {/* ========================================================================= */}
         {/* PESTAÑA 1: DASHBOARD GLOBAL */}
         {/* ========================================================================= */}
@@ -677,7 +841,7 @@ export function PanelAdminView({
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                     Interacciones Totales
                   </span>
-                  <TrendingUp className="h-5 w-5 text-[#FF7A59]" />
+                  <TrendingUp className="h-5 w-5 text-[#FF5A0F]" />
                 </div>
                 <p className="mt-3 font-display text-2xl font-extrabold text-[#0B1226]">
                   {totalVistas}
@@ -699,7 +863,9 @@ export function PanelAdminView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setPestanaActiva('sedes')}
+                    onClick={() =>
+                      navegarConHistorial(construirUrlAdmin({ tab: 'sedes' }))
+                    }
                     className="text-xs font-semibold text-[#1E56F0] hover:underline"
                   >
                     Gestionar sedes →
@@ -737,7 +903,9 @@ export function PanelAdminView({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setPestanaActiva('negocios')}
+                            onClick={() =>
+                              navegarConHistorial(construirUrlAdmin({ tab: 'negocios' }))
+                            }
                             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
                           >
                             Ver negocios
@@ -764,14 +932,18 @@ export function PanelAdminView({
                 <div className="mt-6 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setPestanaActiva('negocios')}
+                    onClick={() =>
+                      navegarConHistorial(construirUrlAdmin({ tab: 'negocios' }))
+                    }
                     className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1640B8]"
                   >
                     Abrir supervisión de negocios
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPestanaActiva('sedes')}
+                    onClick={() =>
+                      navegarConHistorial(construirUrlAdmin({ tab: 'sedes' }))
+                    }
                     className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
                   >
                     + Crear nueva sede
@@ -858,7 +1030,9 @@ export function PanelAdminView({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setPestanaActiva('negocios')}
+                          onClick={() =>
+                            navegarConHistorial(construirUrlAdmin({ tab: 'negocios' }))
+                          }
                           className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
                         >
                           Ver negocios
@@ -881,8 +1055,7 @@ export function PanelAdminView({
               <FormularioLocalAdmin
                 localInicial={localEditando}
                 alCancelar={() => {
-                  setMostrandoFormulario(false);
-                  setLocalEditando(null);
+                  volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
                 }}
                 alGuardarExito={(localGuardado) => {
                   setLocales((prev) => {
@@ -894,22 +1067,24 @@ export function PanelAdminView({
                     }
                     return [localGuardado, ...prev];
                   });
-                  setMostrandoFormulario(false);
-                  setLocalEditando(null);
+                  volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
                 }}
               />
             ) : (
               <>
                 <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-1 flex-wrap gap-2">
-                    <div className="relative min-w-[220px] flex-1">
+                    <div className="relative min-w-[220px] flex-1" suppressHydrationWarning>
                       <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                       <input
                         type="text"
+                        autoComplete="off"
+                        spellCheck={false}
                         placeholder="Buscar por nombre, categoría o dirección..."
                         value={busqueda}
                         onChange={(e) => setBusqueda(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#1E56F0]"
+                        suppressHydrationWarning
                       />
                     </div>
 
@@ -959,10 +1134,11 @@ export function PanelAdminView({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setLocalEditando(null);
-                      setMostrandoFormulario(true);
-                    }}
+                    onClick={() =>
+                      navegarConHistorial(
+                        construirUrlAdmin({ tab: 'negocios', vista: 'crear' })
+                      )
+                    }
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E56F0] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1640B8]"
                   >
                     <Plus className="h-4 w-4" />
@@ -1003,7 +1179,14 @@ export function PanelAdminView({
 
                             <button
                               type="button"
-                              onClick={() => setLocalSupervisado(local)}
+                              onClick={() =>
+                                navegarConHistorial(
+                                  construirUrlAdmin({
+                                    tab: 'negocios',
+                                    supervisar: local.id,
+                                  })
+                                )
+                              }
                               className="mt-3 text-left font-display text-base font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
                             >
                               {local.nombre}
@@ -1026,7 +1209,14 @@ export function PanelAdminView({
                             <div className="flex items-center justify-between gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setLocalSupervisado(local)}
+                                onClick={() =>
+                                  navegarConHistorial(
+                                    construirUrlAdmin({
+                                      tab: 'negocios',
+                                      supervisar: local.id,
+                                    })
+                                  )
+                                }
                                 className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-slate-100 py-2 text-xs font-semibold text-[#0B1226] hover:bg-slate-200"
                               >
                                 Supervisar
@@ -1052,10 +1242,15 @@ export function PanelAdminView({
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setLocalEditando(local);
-                                  setMostrandoFormulario(true);
-                                }}
+                                onClick={() =>
+                                  navegarConHistorial(
+                                    construirUrlAdmin({
+                                      tab: 'negocios',
+                                      vista: 'editar',
+                                      id: local.id,
+                                    })
+                                  )
+                                }
                                 title="Editar"
                                 className="rounded-xl border border-slate-200 p-2 text-blue-600 hover:bg-blue-50"
                               >
@@ -1126,7 +1321,14 @@ export function PanelAdminView({
                                 <td className="px-4 py-3">
                                   <button
                                     type="button"
-                                    onClick={() => setLocalSupervisado(local)}
+                                    onClick={() =>
+                                      navegarConHistorial(
+                                        construirUrlAdmin({
+                                          tab: 'negocios',
+                                          supervisar: local.id,
+                                        })
+                                      )
+                                    }
                                     className="text-left font-bold text-[#0B1226] hover:text-[#1E56F0] hover:underline"
                                   >
                                     {local.nombre}
@@ -1162,7 +1364,14 @@ export function PanelAdminView({
                                   <div className="flex justify-end items-center gap-1.5">
                                     <button
                                       type="button"
-                                      onClick={() => setLocalSupervisado(local)}
+                                      onClick={() =>
+                                        navegarConHistorial(
+                                          construirUrlAdmin({
+                                            tab: 'negocios',
+                                            supervisar: local.id,
+                                          })
+                                        )
+                                      }
                                       title="Supervisar este negocio"
                                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1226] hover:bg-slate-50"
                                     >
@@ -1209,10 +1418,15 @@ export function PanelAdminView({
 
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        setLocalEditando(local);
-                                        setMostrandoFormulario(true);
-                                      }}
+                                      onClick={() =>
+                                        navegarConHistorial(
+                                          construirUrlAdmin({
+                                            tab: 'negocios',
+                                            vista: 'editar',
+                                            id: local.id,
+                                          })
+                                        )
+                                      }
                                       title="Editar datos básicos"
                                       className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 hover:bg-blue-50"
                                     >
@@ -1306,14 +1520,17 @@ export function PanelAdminView({
             )}
 
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative min-w-[220px] flex-1">
+              <div className="relative min-w-[220px] flex-1" suppressHydrationWarning>
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
                   placeholder="Buscar por nombre, correo, sede o negocio..."
                   value={busquedaCuentas}
                   onChange={(e) => setBusquedaCuentas(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-[#1E56F0]"
+                  suppressHydrationWarning
                 />
               </div>
 
@@ -1836,8 +2053,9 @@ export function PanelAdminView({
 
               <button
                 type="button"
-                onClick={() => setLocalSupervisado(null)}
-                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
+                aria-label="Cerrar supervisión"
+                onClick={() => volverEnPanel(construirUrlAdmin({ tab: 'negocios' }))}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0B1226]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1904,15 +2122,24 @@ export function PanelAdminView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <BackButton
+                  fallbackHref="/admin?tab=negocios"
+                  label="Volver"
+                  onClick={() => volverEnPanel(construirUrlAdmin({ tab: 'negocios' }))}
+                />
                 <button
                   type="button"
                   onClick={() => {
                     const target = localSupervisado;
-                    setLocalSupervisado(null);
-                    setLocalEditando(target);
-                    setMostrandoFormulario(true);
+                    navegarConHistorial(
+                      construirUrlAdmin({
+                        tab: 'negocios',
+                        vista: 'editar',
+                        id: target.id,
+                      })
+                    );
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#1E56F0] hover:bg-[#E6F1FF]/50"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   Editar datos
@@ -1921,10 +2148,10 @@ export function PanelAdminView({
                   type="button"
                   onClick={() => {
                     const target = localSupervisado;
-                    setLocalSupervisado(null);
+                    volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
                     abrirModalAcceso(target);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
                 >
                   <KeyRound className="h-3.5 w-3.5 text-amber-600" />
                   Asignar dueño
@@ -1933,18 +2160,18 @@ export function PanelAdminView({
                   type="button"
                   onClick={() => {
                     const target = localSupervisado;
-                    setLocalSupervisado(null);
+                    volverEnPanel(construirUrlAdmin({ tab: 'negocios' }));
                     setConfirmandoEliminarId(target.id);
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Eliminar
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLocalSupervisado(null)}
-                  className="rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8]"
+                  onClick={() => volverEnPanel(construirUrlAdmin({ tab: 'negocios' }))}
+                  className="min-h-[44px] rounded-xl bg-[#1E56F0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1640B8]"
                 >
                   Listo
                 </button>

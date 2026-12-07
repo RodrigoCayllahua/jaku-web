@@ -64,7 +64,7 @@ export function SeccionReelsYCatalogo({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF7A59]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FF5A0F]">
               <Film className="h-3.5 w-3.5" aria-hidden="true" />
               Reels y Ofertas de {nombreLocal}
             </span>
@@ -135,7 +135,7 @@ export function SeccionReelsYCatalogo({
                     {reel.titulo}
                   </h3>
                   {reel.precio_oferta !== null && (
-                    <p className="mt-1 text-xs font-extrabold tabular-nums text-[#FF7A59]">
+                    <p className="mt-1 text-xs font-extrabold tabular-nums text-[#FF5A0F]">
                       {formatearMoneda(reel.precio_oferta)}
                       {reel.precio_regular !== null && (
                         <span className="ml-1.5 font-normal text-slate-300 line-through">
@@ -183,7 +183,7 @@ export function SeccionReelsYCatalogo({
                   onClick={() => setFiltroCat('tops')}
                   className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     filtroCat === 'tops'
-                      ? 'bg-[#FF7A59] text-white'
+                      ? 'bg-[#FF5A0F] text-white'
                       : 'bg-[#FFF3EF] text-[#C2410C]'
                   }`}
                 >
@@ -357,7 +357,7 @@ export function SeccionReelsYCatalogo({
                   </p>
                 )}
                 {reelAbierto.precio_oferta !== null && (
-                  <p className="pt-1 font-display text-lg font-extrabold tabular-nums text-[#FF7A59]">
+                  <p className="pt-1 font-display text-lg font-extrabold tabular-nums text-[#FF5A0F]">
                     {formatearMoneda(reelAbierto.precio_oferta)}
                     {reelAbierto.precio_regular !== null && (
                       <span className="ml-2 text-xs font-normal text-slate-400 line-through">

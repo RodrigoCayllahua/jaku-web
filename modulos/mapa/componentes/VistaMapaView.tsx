@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Compass,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORIAS_LOCAL,
+  OPCIONES_RADIO_METROS,
   PLAZA_ARMAS_HUAMANGA,
   RANGOS_PRESUPUESTO,
 } from '@/compartido/constantes/huamanga';
@@ -22,11 +23,14 @@ import {
   formatearMoneda,
   formatearRangoSimbolo,
 } from '@/compartido/utilidades/formato';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { MapaLocales } from '@/modulos/mapa/componentes/MapaLocales';
 
 interface PropiedadesVistaMapaView {
   localesIniciales: LocalBusqueda[];
 }
+
+const DISTANCIA_MAXIMA_HUAMANGA_METROS = 25000;
 
 function calcularDistanciaMetros(
   lat1: number,
@@ -54,11 +58,16 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
   const [rangoSeleccionado, setRangoSeleccionado] = useState<
     RangoPresupuesto | undefined
   >(undefined);
+  const [radioMetros, setRadioMetros] = useState<number | undefined>(undefined);
 
   const [centroMapa, setCentroMapa] = useState<{ lat: number; lng: number }>({
     lat: PLAZA_ARMAS_HUAMANGA.lat,
     lng: PLAZA_ARMAS_HUAMANGA.lng,
   });
+  const [ubicacionUsuario, setUbicacionUsuario] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [puntoReferencia, setPuntoReferencia] = useState<{
     lat: number;
     lng: number;
@@ -74,13 +83,16 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
   );
   const [vistaMovil, setVistaMovil] = useState<'mapa' | 'lista'>('mapa');
 
-  const activarUbicacionUsuario = () => {
+  const activarUbicacionUsuario = useCallback((automatico = false) => {
     setAvisoUbicacion(null);
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setAvisoUbicacion(
-        'Tu navegador no permite geolocalización. Se usa la Plaza Mayor de Huamanga como referencia.'
-      );
+      if (!automatico) {
+        setAvisoUbicacion(
+          'Tu navegador no permite geolocalización. Se usa la Plaza Mayor de Huamanga como referencia.'
+        );
+      }
       setTieneUbicacion(false);
+      setUbicacionUsuario(null);
       return;
     }
 
@@ -91,15 +103,44 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
         };
+        const distanciaPlaza = calcularDistanciaMetros(
+          nueva.lat,
+          nueva.lng,
+          PLAZA_ARMAS_HUAMANGA.lat,
+          PLAZA_ARMAS_HUAMANGA.lng
+        );
+
+        setCargandoUbicacion(false);
+        setLocalSeleccionadoId(null);
+
+        if (distanciaPlaza > DISTANCIA_MAXIMA_HUAMANGA_METROS) {
+          setUbicacionUsuario(null);
+          setTieneUbicacion(false);
+          setCentroMapa({
+            lat: PLAZA_ARMAS_HUAMANGA.lat,
+            lng: PLAZA_ARMAS_HUAMANGA.lng,
+          });
+          setPuntoReferencia({
+            lat: PLAZA_ARMAS_HUAMANGA.lat,
+            lng: PLAZA_ARMAS_HUAMANGA.lng,
+          });
+          setAvisoUbicacion(
+            'Tu ubicación GPS está fuera de Huamanga. Centramos el mapa en la Plaza Mayor para mostrarte los lugares disponibles.'
+          );
+          return;
+        }
+
+        setUbicacionUsuario(nueva);
         setCentroMapa(nueva);
         setPuntoReferencia(nueva);
         setTieneUbicacion(true);
-        setCargandoUbicacion(false);
         setAvisoUbicacion(null);
       },
       () => {
         setCargandoUbicacion(false);
         setTieneUbicacion(false);
+        setUbicacionUsuario(null);
+        setLocalSeleccionadoId(null);
         setCentroMapa({
           lat: PLAZA_ARMAS_HUAMANGA.lat,
           lng: PLAZA_ARMAS_HUAMANGA.lng,
@@ -109,12 +150,21 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
           lng: PLAZA_ARMAS_HUAMANGA.lng,
         });
         setAvisoUbicacion(
-          'No se pudo obtener tu GPS actual. Mostrando referencias desde la Plaza Mayor de Huamanga.'
+          automatico
+            ? 'Activa el permiso de ubicación para ordenar los lugares desde donde estás. Mientras tanto mostramos referencias desde la Plaza Mayor.'
+            : 'No se pudo obtener tu GPS actual. Mostrando referencias desde la Plaza Mayor de Huamanga.'
         );
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
-  };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      activarUbicacionUsuario(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activarUbicacionUsuario]);
 
   const localesFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -140,12 +190,20 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
           l.lat,
           l.lng
         ),
-      }));
+      }))
+      .filter(
+        (l) => !radioMetros || (l.distancia_metros ?? Infinity) <= radioMetros
+      )
+      .sort(
+        (a, b) =>
+          (a.distancia_metros ?? Infinity) - (b.distancia_metros ?? Infinity)
+      );
   }, [
     locales,
     busqueda,
     categoriaSeleccionada,
     rangoSeleccionado,
+    radioMetros,
     puntoReferencia,
   ]);
 
@@ -155,40 +213,54 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
       <div className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
+            <div className="mb-2">
+              <BackButton fallbackHref="/" label="Volver" />
+            </div>
             <div className="flex items-center gap-2">
               <Compass className="h-5 w-5 text-[#1E56F0]" />
               <h1 className="font-display text-xl font-extrabold text-[#0B1226]">
                 Mapa Interactivo de Huamanga
               </h1>
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#1E56F0]">
+              <span className="rounded-full bg-[#E6F1FF] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#1E56F0]">
                 {localesFiltrados.length} lugares
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[#64748B]">
-              {tieneUbicacion
-                ? 'Mostrando distancias reales desde tu ubicación GPS actual.'
-                : 'Referencia actual: Plaza Mayor de Huamanga. Toca un local para centrarlo en el mapa.'}
+              {cargandoUbicacion
+                ? 'Ubicando tu posición actual en Huamanga...'
+                : tieneUbicacion
+                  ? 'Ordenado de más cercano a más lejano según tu ubicación GPS actual.'
+                  : 'Referencia actual: Plaza Mayor de Huamanga. Ordenados del más cercano al más lejano.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={activarUbicacionUsuario}
+              onClick={() => activarUbicacionUsuario(false)}
               disabled={cargandoUbicacion}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1226] shadow-xs hover:border-[#1E56F0] hover:bg-[#E6F1FF]/60"
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition ${
+                tieneUbicacion
+                  ? 'border-[#1E56F0] bg-[#E6F1FF]/70 text-[#1E56F0] hover:bg-[#E6F1FF]'
+                  : 'border-slate-200 bg-white text-[#0B1226] hover:border-[#1E56F0] hover:bg-[#E6F1FF]/60'
+              }`}
             >
               {cargandoUbicacion ? (
                 <Loader2 className="h-4 w-4 animate-spin text-[#1E56F0]" />
               ) : (
-                <LocateFixed className="h-4 w-4 text-[#FF7A59]" />
+                <LocateFixed className="h-4 w-4 text-[#FF5A0F]" />
               )}
-              {tieneUbicacion ? 'Actualizar mi GPS' : 'Buscar cerca de mí'}
+              {cargandoUbicacion
+                ? 'Ubicando...'
+                : tieneUbicacion
+                  ? 'Centrar en mi GPS'
+                  : 'Buscar cerca de mí'}
             </button>
 
             <button
               type="button"
               onClick={() => {
+                setLocalSeleccionadoId(null);
                 setCentroMapa({
                   lat: PLAZA_ARMAS_HUAMANGA.lat,
                   lng: PLAZA_ARMAS_HUAMANGA.lng,
@@ -197,10 +269,12 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
                   lat: PLAZA_ARMAS_HUAMANGA.lat,
                   lng: PLAZA_ARMAS_HUAMANGA.lng,
                 });
+                setUbicacionUsuario(null);
                 setTieneUbicacion(false);
+                setRadioMetros(undefined);
                 setAvisoUbicacion(null);
               }}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+              className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
             >
               Centrar Plaza Mayor
             </button>
@@ -264,13 +338,30 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
             ))}
           </select>
 
-          {(busqueda || categoriaSeleccionada || rangoSeleccionado) && (
+          <select
+            aria-label="Filtrar por radio de distancia"
+            value={radioMetros ?? ''}
+            onChange={(e) =>
+              setRadioMetros(e.target.value ? Number(e.target.value) : undefined)
+            }
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0B1226] outline-none focus:border-[#1E56F0]"
+          >
+            <option value="">Cualquier distancia (todos)</option>
+            {OPCIONES_RADIO_METROS.map((op) => (
+              <option key={op.valor} value={op.valor}>
+                Cerca (hasta {op.etiqueta})
+              </option>
+            ))}
+          </select>
+
+          {(busqueda || categoriaSeleccionada || rangoSeleccionado || radioMetros) && (
             <button
               type="button"
               onClick={() => {
                 setBusqueda('');
                 setCategoriaSeleccionada('');
                 setRangoSeleccionado(undefined);
+                setRadioMetros(undefined);
               }}
               className="text-xs font-semibold text-rose-600 hover:underline"
             >
@@ -319,17 +410,28 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
           >
             <div className="border-b border-slate-100 p-4">
               <h2 className="font-display text-sm font-bold tabular-nums text-[#0B1226]">
-                Establecimientos en vista ({localesFiltrados.length})
+                {tieneUbicacion
+                  ? `Cerca de ti y alrededores (${localesFiltrados.length})`
+                  : `Lugares en Huamanga (${localesFiltrados.length})`}
               </h2>
               <p className="text-[11px] text-[#64748B]">
-                Haz clic en cualquier local para centrarlo en el mapa.
+                Ordenados del más cercano al más lejano. Toca uno para verlo en el mapa.
               </p>
             </div>
 
             <div className="max-h-[500px] flex-1 space-y-2.5 overflow-y-auto p-3">
               {localesFiltrados.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#64748B]">
-                  No se encontraron locales con los filtros seleccionados.
+                <div className="space-y-3 p-8 text-center text-xs text-[#64748B]">
+                  <p>No se encontraron locales con los filtros o el radio seleccionado.</p>
+                  {radioMetros && (
+                    <button
+                      type="button"
+                      onClick={() => setRadioMetros(undefined)}
+                      className="rounded-lg bg-[#E6F1FF] px-3 py-1.5 font-semibold text-[#1E56F0] hover:bg-[#D5E5FF]"
+                    >
+                      Mostrar todo Huamanga
+                    </button>
+                  )}
                 </div>
               ) : (
                 localesFiltrados.map((local) => {
@@ -397,7 +499,18 @@ export function VistaMapaView({ localesIniciales }: PropiedadesVistaMapaView) {
                 locales={localesFiltrados}
                 centroLat={centroMapa.lat}
                 centroLng={centroMapa.lng}
+                usuarioLat={ubicacionUsuario?.lat}
+                usuarioLng={ubicacionUsuario?.lng}
                 tieneUbicacionUsuario={tieneUbicacion}
+                radioMetros={radioMetros}
+                localSeleccionadoId={localSeleccionadoId}
+                alSeleccionarLocal={(id) => {
+                  setLocalSeleccionadoId(id);
+                  const loc = localesFiltrados.find((l) => l.id === id);
+                  if (loc) {
+                    setCentroMapa({ lat: loc.lat, lng: loc.lng });
+                  }
+                }}
               />
             </div>
           </div>

@@ -10,10 +10,19 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Heart, UserPlus, X } from 'lucide-react';
 import { crearClienteSupabaseBrowser } from '@/compartido/supabase/browser';
 import type { PerfilUsuario } from '@/compartido/tipos';
 import { limpiarTokenAdmin } from '@/modulos/admin/clienteAuth';
+
+function esRutaAutenticacion(ruta: string): boolean {
+  return (
+    ruta.startsWith('/acceso') ||
+    ruta.startsWith('/admin/login') ||
+    ruta.startsWith('/cuenta/restablecer')
+  );
+}
 
 interface ContextoSesion {
   perfil: PerfilUsuario | null;
@@ -48,12 +57,38 @@ const SesionContext = createContext<ContextoSesion>({
 });
 
 export function ProveedorSesion({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [favoritosIds, setFavoritosIds] = useState<string[]>([]);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [modalUneteAbierto, setModalUneteAbierto] = useState(false);
   const [motivoModal, setMotivoModal] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !pathname) return;
+    try {
+      const actual = `${pathname}${window.location.search}`;
+      const curr = window.sessionStorage.getItem('jaku_nav_curr');
+      if (curr && curr !== actual && !esRutaAutenticacion(curr)) {
+        window.sessionStorage.setItem('jaku_nav_prev', curr);
+      }
+      window.sessionStorage.setItem('jaku_nav_curr', actual);
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!modalUneteAbierto) return;
+    const manejarKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalUneteAbierto(false);
+      }
+    };
+    window.addEventListener('keydown', manejarKeyDown);
+    return () => window.removeEventListener('keydown', manejarKeyDown);
+  }, [modalUneteAbierto]);
 
   const refrescarSesion = useCallback(async (tokenOpcional?: string | null) => {
     try {
@@ -260,7 +295,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F1FF] text-[#1E56F0]">
               {motivoModal ? (
-                <Heart className="h-6 w-6 text-[#FF7A59]" />
+                <Heart className="h-6 w-6 text-[#FF5A0F]" />
               ) : (
                 <UserPlus className="h-6 w-6" />
               )}

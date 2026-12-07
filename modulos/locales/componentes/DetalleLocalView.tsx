@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import {
-  ArrowLeft,
   BadgeCheck,
   Clock,
   MapPin,
@@ -21,7 +20,8 @@ import {
   evaluarEstadoHorarioHoy,
   formatearHoraCorta,
 } from '@/compartido/utilidades/horario';
-import { LogoJaku } from '@/compartido/componentes/LogoJaku';
+import { Logo } from '@/compartido/componentes/Logo';
+import { BackButton } from '@/compartido/componentes/BackButton';
 import { BotonFavorito } from '@/modulos/cuentas/componentes/BotonFavorito';
 import { MapaDetalle } from '@/modulos/mapa/componentes/MapaDetalle';
 import { BotonComoLlegar } from '@/modulos/locales/componentes/BotonComoLlegar';
@@ -45,15 +45,9 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
 
       <header className="sticky top-0 z-20 border-b border-[#D5E5FF]/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <Link
-            href="/explorar"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-[#0B1226] transition hover:bg-[#E6F1FF]/60"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Volver a explorar
-          </Link>
+          <BackButton fallbackHref="/mapa" label="Volver" />
           <Link href="/" aria-label="Inicio JAKU">
-            <LogoJaku variante="compacto" fondo="claro" />
+            <Logo variant="claro" />
           </Link>
         </div>
       </header>
@@ -221,6 +215,7 @@ export function DetalleLocalView({ local }: PropiedadesDetalleLocal) {
             <MapaDetalle
               nombre={local.nombre}
               direccion={local.direccion}
+              categoria={local.categoria}
               lat={local.lat}
               lng={local.lng}
             />

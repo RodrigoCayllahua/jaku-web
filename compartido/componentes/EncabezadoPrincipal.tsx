@@ -13,7 +13,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { LogoJaku } from '@/compartido/componentes/LogoJaku';
+import { Logo } from '@/compartido/componentes/Logo';
 import { useSesionJaku } from '@/compartido/proveedores/ProveedorSesion';
 
 export function EncabezadoPrincipal() {
@@ -44,7 +44,7 @@ export function EncabezadoPrincipal() {
           href="/"
           className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E56F0]"
         >
-          <LogoJaku variante="compacto" fondo="claro" />
+          <Logo variant="claro" />
         </Link>
 
         <nav
@@ -109,7 +109,7 @@ export function EncabezadoPrincipal() {
                       className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-[#0B1226] hover:bg-[#E6F1FF]/60"
                     >
                       <span className="flex items-center gap-2">
-                        <Heart className="h-4 w-4 text-[#FF7A59]" />
+                        <Heart className="h-4 w-4 text-[#FF5A0F]" />
                         Mis favoritos
                       </span>
                       <span className="text-xs font-semibold tabular-nums text-[#64748B]">
@@ -134,7 +134,7 @@ export function EncabezadoPrincipal() {
                         onClick={() => setDropdownAbierto(false)}
                         className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#0B1226] hover:bg-slate-100"
                       >
-                        <ShieldCheck className="h-4 w-4 text-[#FF7A59]" />
+                        <ShieldCheck className="h-4 w-4 text-[#FF5A0F]" />
                         Administración JAKU (Global)
                       </Link>
                     )}
@@ -230,7 +230,7 @@ export function EncabezadoPrincipal() {
                   className="flex min-h-[44px] items-center justify-between rounded-xl border border-slate-200 px-4 text-sm font-semibold text-[#0B1226]"
                 >
                   <span className="flex items-center gap-2">
-                    <Heart className="h-4 w-4 text-[#FF7A59]" />
+                    <Heart className="h-4 w-4 text-[#FF5A0F]" />
                     Mis favoritos
                   </span>
                   <span className="tabular-nums text-xs text-[#64748B]">
